@@ -132,6 +132,14 @@ export default function App() {
     setAppliedFilters({ ...draftFilters });
   };
 
+  const handleClearQuery = () => {
+    setDraftFilters((prev) => ({ ...prev, q: '' }));
+    if (appliedFilters.q !== '') {
+      setPage(0);
+      setAppliedFilters((prev) => ({ ...prev, q: '' }));
+    }
+  };
+
   const handleReset = () => {
     setDraftFilters(INITIAL_FILTER_STATE);
     setAppliedFilters(INITIAL_FILTER_STATE);
@@ -328,6 +336,7 @@ export default function App() {
           pageSize={pageSize}
           loading={loading}
           onFiltersChange={setDraftFilters}
+          onClearQuery={handleClearQuery}
           onSubmit={handleSearchSubmit}
           onReset={handleReset}
           onSortChange={handleSortChange}

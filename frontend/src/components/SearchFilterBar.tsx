@@ -1,5 +1,5 @@
-import { ChevronDown, ChevronUp, RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { ChevronDown, ChevronUp, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
+import { useRef, useState, type FormEvent } from 'react';
 import type { FilterFormState, SortDirection, SortField } from '../types/movie';
 
 interface SearchFilterBarProps {
@@ -9,6 +9,7 @@ interface SearchFilterBarProps {
   pageSize: number;
   loading: boolean;
   onFiltersChange: (next: FilterFormState) => void;
+  onClearQuery: () => void;
   onSubmit: () => void;
   onReset: () => void;
   onSortChange: (field: SortField, direction: SortDirection) => void;
@@ -33,12 +34,14 @@ export function SearchFilterBar({
   pageSize,
   loading,
   onFiltersChange,
+  onClearQuery,
   onSubmit,
   onReset,
   onSortChange,
   onPageSizeChange,
 }: SearchFilterBarProps) {
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const activeAdvancedCount = [
     filters.hasStats,
@@ -73,12 +76,29 @@ export function SearchFilterBar({
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
+            ref={searchInputRef}
             type="text"
             value={filters.q}
             onChange={(e) => update('q', e.target.value)}
             placeholder="タイトルまたはキーワードで検索..."
-            className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+            className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2 pr-9 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
           />
+          <button
+            type="button"
+            aria-label="検索キーワードをクリア"
+            title="検索キーワードをクリア"
+            onClick={() => {
+              onClearQuery();
+              searchInputRef.current?.focus();
+            }}
+            className={`absolute top-1/2 right-2 -translate-y-1/2 rounded-md p-1 transition ${
+              filters.q.length > 0
+                ? 'text-slate-500 hover:bg-slate-200/70 hover:text-slate-800'
+                : 'text-slate-300 hover:bg-slate-100 hover:text-slate-500'
+            }`}
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
