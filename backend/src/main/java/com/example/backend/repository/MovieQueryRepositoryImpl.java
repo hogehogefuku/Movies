@@ -43,6 +43,14 @@ public class MovieQueryRepositoryImpl implements MovieQueryRepository {
     @PersistenceContext private EntityManager entityManager;
 
     @Override
+    public List<MovieResponse> findAllDetails() {
+        return entityManager
+                .createQuery(
+                        SELECT_PROJECTION + FROM_CLAUSE + "ORDER BY m.id DESC", MovieResponse.class)
+                .getResultList();
+    }
+
+    @Override
     public Page<MovieResponse> search(
             MovieSearchCriteria criteria,
             Pageable pageable,

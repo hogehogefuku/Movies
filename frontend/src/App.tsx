@@ -1,13 +1,15 @@
 import {
   AlertCircle,
   CheckCircle2,
+  Database,
   Film,
   LayoutGrid,
   Loader2,
   Plus,
+  RefreshCw,
   Table as TableIcon,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ApiError, movieApi } from './api/movieApi';
 import { DeleteConfirmModal } from './components/DeleteConfirmModal';
 import { MovieCards } from './components/MovieCards';
@@ -21,14 +23,13 @@ import {
   type FilterFormState,
   type Movie,
   type MovieCreateRequest,
-  type MovieSearchParams,
   type MovieStatsRequest,
   type MovieUpdateRequest,
-  type PageResponse,
   type SortDirection,
   type SortField,
   type ValidationErrorDetail,
 } from './types/movie';
+import { filterAndSortMovies } from './utils/movieFilter';
 
 type ViewMode = 'table' | 'card';
 
@@ -37,46 +38,20 @@ interface ToastState {
   message: string;
 }
 
-function toSearchParams(
-  filters: FilterFormState,
-  page: number,
-  size: number,
-  sortField: SortField,
-  sortDirection: SortDirection,
-): MovieSearchParams {
-  const parseOptionalInt = (v: string) => (v.trim() === '' ? undefined : Number(v));
-  return {
-    q: filters.q,
-    hasStats: filters.hasStats === '' ? undefined : filters.hasStats === 'true',
-    uncensoredFlag:
-      filters.uncensoredFlag === '' ? undefined : Number(filters.uncensoredFlag),
-    mosaicRemovalFlag:
-      filters.mosaicRemovalFlag === '' ? undefined : Number(filters.mosaicRemovalFlag),
-    minFavoriteLevel: parseOptionalInt(filters.minFavoriteLevel),
-    maxFavoriteLevel: parseOptionalInt(filters.maxFavoriteLevel),
-    minAccessCount: parseOptionalInt(filters.minAccessCount),
-    minDuration: parseOptionalInt(filters.minDuration),
-    maxDuration: parseOptionalInt(filters.maxDuration),
-    createdFrom: filters.createdFrom || undefined,
-    createdTo: filters.createdTo || undefined,
-    page,
-    size,
-    sort: `${sortField},${sortDirection}`,
-  };
-}
-
 export default function App() {
   const [viewMode, setViewMode] = useState<ViewMode>('table');
-  const [draftFilters, setDraftFilters] = useState<FilterFormState>(INITIAL_FILTER_STATE);
-  const [appliedFilters, setAppliedFilters] = useState<FilterFormState>(INITIAL_FILTER_STATE);
+  const [filters, setFilters] = useState<FilterFormState>(INITIAL_FILTER_STATE);
+  const deferredFilters = useDeferredValue(filters);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(20);
   const [sortField, setSortField] = useState<SortField>('id');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
 
-  const [data, setData] = useState<PageResponse<Movie> | null>(null);
+  // All movies cached in browser memory (loaded once on initial mount)
+  const [allMovies, setAllMovies] = useState<Movie[]>([]);
+  const [initialized, setInitialized] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [listError, setListError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busyUid, setBusyUid] = useState<string | null>(null);
 
   // Modals
@@ -105,44 +80,58 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const fetchMovies = useCallback(async () => {
+  const loadAllMovies = useCallback(async (showSuccessToast = false) => {
     setLoading(true);
-    setListError(null);
+    setLoadError(null);
     try {
-      const params = toSearchParams(appliedFilters, page, pageSize, sortField, sortDirection);
-      const result = await movieApi.search(params);
-      setData(result);
+      const movies = await movieApi.findAll();
+      setAllMovies(movies);
+      setInitialized(true);
+      if (showSuccessToast) {
+        showToast('success', `DB から全 ${movies.length.toLocaleString()} 件を再読込しました。`);
+      }
     } catch (err) {
       if (err instanceof ApiError) {
-        setListError(`${err.message} (${err.code})`);
+        setLoadError(`${err.message} (${err.code})`);
       } else {
-        setListError('バックエンド API への接続に失敗しました。起動状態を確認してください。');
+        setLoadError('バックエンド API への接続に失敗しました。起動状態を確認してください。');
       }
     } finally {
       setLoading(false);
     }
-  }, [appliedFilters, page, pageSize, sortField, sortDirection]);
+  }, [showToast]);
 
+  // Load all movies once on mount
   useEffect(() => {
-    void fetchMovies();
-  }, [fetchMovies]);
+    void loadAllMovies(false);
+  }, [loadAllMovies]);
 
-  const handleSearchSubmit = () => {
+  // Client-side instant filtering & sorting (zero DB access)
+  const { items: filteredMovies, rangeError } = useMemo(
+    () => filterAndSortMovies(allMovies, deferredFilters, sortField, sortDirection),
+    [allMovies, deferredFilters, sortField, sortDirection],
+  );
+
+  const totalElements = filteredMovies.length;
+  const totalPages = Math.ceil(totalElements / pageSize);
+  const safePage = totalPages > 0 ? Math.min(page, totalPages - 1) : 0;
+  const pagedMovies = useMemo(() => {
+    const start = safePage * pageSize;
+    return filteredMovies.slice(start, start + pageSize);
+  }, [filteredMovies, safePage, pageSize]);
+
+  const handleFiltersChange = (next: FilterFormState) => {
     setPage(0);
-    setAppliedFilters({ ...draftFilters });
+    setFilters(next);
   };
 
   const handleClearQuery = () => {
-    setDraftFilters((prev) => ({ ...prev, q: '' }));
-    if (appliedFilters.q !== '') {
-      setPage(0);
-      setAppliedFilters((prev) => ({ ...prev, q: '' }));
-    }
+    setPage(0);
+    setFilters((prev) => ({ ...prev, q: '' }));
   };
 
   const handleReset = () => {
-    setDraftFilters(INITIAL_FILTER_STATE);
-    setAppliedFilters(INITIAL_FILTER_STATE);
+    setFilters(INITIAL_FILTER_STATE);
     setPage(0);
     setSortField('id');
     setSortDirection('desc');
@@ -169,22 +158,15 @@ export default function App() {
     setPageSize(nextSize);
   };
 
-  const updateMovieInList = (updated: Movie) => {
-    setData((prev) =>
-      prev
-        ? {
-            ...prev,
-            content: prev.content.map((item) => (item.id === updated.id ? updated : item)),
-          }
-        : prev,
-    );
+  const replaceMovieInCache = (updated: Movie) => {
+    setAllMovies((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
   };
 
   const handleIncrementAccess = async (movie: Movie) => {
     setBusyUid(movie.uid);
     try {
       const updated = await movieApi.incrementAccess(movie.uid);
-      updateMovieInList(updated);
+      replaceMovieInCache(updated);
       showToast('success', `アクセス回数を ${updated.accessCount} に更新しました。`);
     } catch (err) {
       showToast('error', err instanceof ApiError ? err.message : 'アクセス回数の更新に失敗しました。');
@@ -198,7 +180,7 @@ export default function App() {
     setModalError(null);
     try {
       const updated = await movieApi.upsertStats(uid, payload);
-      updateMovieInList(updated);
+      replaceMovieInCache(updated);
       setStatsTarget(null);
       showToast('success', '統計情報を保存しました。');
     } catch (err) {
@@ -213,10 +195,10 @@ export default function App() {
     setModalError(null);
     setModalFieldErrors([]);
     try {
-      await movieApi.create(payload);
+      const created = await movieApi.create(payload);
+      setAllMovies((prev) => [created, ...prev]);
       setFormModalState({ open: false, movie: null });
       showToast('success', '新規動画を登録しました。');
-      await fetchMovies();
     } catch (err) {
       if (err instanceof ApiError) {
         setModalError(err.message);
@@ -235,7 +217,7 @@ export default function App() {
     setModalFieldErrors([]);
     try {
       const updated = await movieApi.update(id, payload);
-      updateMovieInList(updated);
+      replaceMovieInCache(updated);
       setFormModalState({ open: false, movie: null });
       showToast('success', '動画情報を更新しました。');
     } catch (err) {
@@ -254,15 +236,17 @@ export default function App() {
     setModalSaving(true);
     try {
       await movieApi.delete(movie.id);
+      setAllMovies((prev) => prev.filter((item) => item.id !== movie.id));
       setDeleteTarget(null);
       showToast('success', `動画 (#${movie.id}) を削除しました。`);
-      await fetchMovies();
     } catch (err) {
       showToast('error', err instanceof ApiError ? err.message : '削除に失敗しました。');
     } finally {
       setModalSaving(false);
     }
   };
+
+  const isFilteringStale = filters !== deferredFilters;
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -275,15 +259,27 @@ export default function App() {
             </div>
             <div>
               <h1 className="text-lg font-bold tracking-tight text-slate-900">Movies Manager</h1>
-              <p className="text-xs text-slate-500">
-                {data
-                  ? `全 ${data.totalElements.toLocaleString()} 件ヒット`
-                  : 'movieinfo + movie_stats 統合管理'}
+              <p className="flex items-center gap-1.5 text-xs text-slate-500">
+                <Database className="h-3 w-3 text-emerald-600" />
+                {initialized
+                  ? `キャッシュ ${allMovies.length.toLocaleString()} 件中 ${totalElements.toLocaleString()} 件表示（即時検索・DBアクセスなし）`
+                  : '全件データを読み込み中...'}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void loadAllMovies(true)}
+              title="DB から最新データを再読込"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              DB再読込
+            </button>
+
             <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
               <button
                 type="button"
@@ -330,41 +326,40 @@ export default function App() {
       {/* Main */}
       <main className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6">
         <SearchFilterBar
-          filters={draftFilters}
+          filters={filters}
           sortField={sortField}
           sortDirection={sortDirection}
           pageSize={pageSize}
           loading={loading}
-          onFiltersChange={setDraftFilters}
+          onFiltersChange={handleFiltersChange}
           onClearQuery={handleClearQuery}
-          onSubmit={handleSearchSubmit}
           onReset={handleReset}
           onSortChange={handleSortChange}
           onPageSizeChange={handlePageSizeChange}
         />
 
-        {listError && (
+        {(loadError || rangeError) && (
           <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
             <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{listError}</span>
+            <span>{loadError ?? rangeError}</span>
           </div>
         )}
 
-        {loading && !data ? (
+        {loading && !initialized ? (
           <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white py-20 text-sm text-slate-500">
             <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
-            動画一覧を読み込み中...
+            全動画データを DB から読み込み中...
           </div>
-        ) : data && data.content.length === 0 ? (
+        ) : totalElements === 0 && !rangeError ? (
           <div className="rounded-xl border border-slate-200 bg-white py-16 text-center text-sm text-slate-500">
             条件に一致する動画が見つかりませんでした。検索条件を変更してお試しください。
           </div>
-        ) : data ? (
+        ) : totalElements > 0 ? (
           <>
-            <div className={loading ? 'opacity-60 transition-opacity' : ''}>
+            <div className={isFilteringStale ? 'opacity-70 transition-opacity' : ''}>
               {viewMode === 'table' ? (
                 <MovieTable
-                  movies={data.content}
+                  movies={pagedMovies}
                   sortField={sortField}
                   sortDirection={sortDirection}
                   busyUid={busyUid}
@@ -383,7 +378,7 @@ export default function App() {
                 />
               ) : (
                 <MovieCards
-                  movies={data.content}
+                  movies={pagedMovies}
                   busyUid={busyUid}
                   onEditStats={(movie) => {
                     setModalError(null);
@@ -401,10 +396,10 @@ export default function App() {
             </div>
 
             <Pagination
-              page={data.page}
-              size={data.size}
-              totalElements={data.totalElements}
-              totalPages={data.totalPages}
+              page={safePage}
+              size={pageSize}
+              totalElements={totalElements}
+              totalPages={totalPages}
               loading={loading}
               onPageChange={setPage}
             />

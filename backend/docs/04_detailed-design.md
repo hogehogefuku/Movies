@@ -85,6 +85,7 @@ sequenceDiagram
 
 | メソッド | `@Transactional` | 主な業務分岐・整合ルール |
 | --- | --- | --- |
+| `findAll()` | `readOnly = true` | `LEFT JOIN` DTO 射影で全件を 1 クエリ取得（`id DESC`、HTTP gzip 圧縮でフロント初回ロードを高速化） |
 | `search(criteria, page, size, sort)` | `readOnly = true` | `minDuration > maxDuration` / `minFavoriteLevel > maxFavoriteLevel` / `createdFrom > createdTo` は `InvalidRangeException`。`sort` はホワイトリスト 7 項目＋`asc`/`desc` 厳密検証（不正値 `InvalidSortException`）。総件数 0 時はデータクエリをスキップ |
 | `findById(id)` / `findByUid(uid)` | `readOnly = true` | `LEFT JOIN` DTO 射影で 1 クエリ取得。未存在時 `ResourceNotFoundException` |
 | `create(request)` | 読み書き | `uid` 重複時 `ConflictException` (`409`)。`createdate` 未指定時は `Asia/Tokyo` 当日、フラグ/duration 未指定時は `0`、`path` 空白は `null` 正規化 |

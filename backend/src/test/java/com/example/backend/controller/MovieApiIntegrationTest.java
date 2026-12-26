@@ -220,6 +220,15 @@ class MovieApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(0))
                 .andExpect(jsonPath("$.content").isEmpty());
+
+        // /api/v1/movies/all returns all movies in id desc order with LEFT JOIN stats
+        mockMvc.perform(get("/api/v1/movies/all"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].uid").value("m3"))
+                .andExpect(jsonPath("$[0].hasStats").value(false))
+                .andExpect(jsonPath("$[2].uid").value("m1"))
+                .andExpect(jsonPath("$[2].hasStats").value(true));
     }
 
     @Test

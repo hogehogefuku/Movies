@@ -6,6 +6,22 @@ describe('movieApi', () => {
     vi.restoreAllMocks();
   });
 
+  it('fetches all movies via /api/v1/movies/all', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    const res = await movieApi.findAll('http://api.test');
+    expect(res).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://api.test/api/v1/movies/all',
+      expect.objectContaining({ method: 'GET' }),
+    );
+  });
+
   it('calls search endpoint with serialized query params', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(

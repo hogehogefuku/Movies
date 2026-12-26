@@ -16,6 +16,7 @@ import com.example.backend.repository.MovieInfoRepository;
 import com.example.backend.repository.MovieStatsRepository;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import org.springframework.data.domain.Page;
@@ -42,6 +43,11 @@ public class MovieService {
         this.movieInfoRepository = movieInfoRepository;
         this.movieStatsRepository = movieStatsRepository;
         this.clock = clock;
+    }
+
+    @Transactional(readOnly = true)
+    public List<MovieResponse> findAll() {
+        return movieInfoRepository.findAllDetails();
     }
 
     @Transactional(readOnly = true)

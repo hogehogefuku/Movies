@@ -58,6 +58,30 @@ class MovieServiceTest {
     }
 
     @Test
+    void findAllReturnsAllMovieDetails() {
+        MovieResponse row =
+                new MovieResponse(
+                        1L,
+                        "u1",
+                        "Title",
+                        "/p",
+                        LocalDate.of(2026, 12, 26),
+                        0,
+                        0,
+                        100,
+                        0,
+                        0,
+                        null,
+                        false);
+        when(movieInfoRepository.findAllDetails()).thenReturn(List.of(row));
+
+        List<MovieResponse> result = movieService.findAll();
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).uid()).isEqualTo("u1");
+    }
+
+    @Test
     void searchWithNullCriteriaAndBlankSortUsesDefaultIdDesc() {
         MovieResponse row =
                 new MovieResponse(

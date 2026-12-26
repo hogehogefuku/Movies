@@ -13,6 +13,7 @@
 
 | Method | Path | 概要 | 成功ステータス |
 | --- | --- | --- | --- |
+| `GET` | `/api/v1/movies/all` | 動画全件一括取得（`movieinfo` LEFT JOIN `movie_stats`、フロント初回キャッシュ・即時検索用、gzip 圧縮対応） | `200 OK` |
 | `GET` | `/api/v1/movies` | 動画一覧・複合検索（`movieinfo` LEFT JOIN `movie_stats`） | `200 OK` |
 | `GET` | `/api/v1/movies/{id}` | 動画詳細取得（主キー `id` 指定） | `200 OK` |
 | `GET` | `/api/v1/movies/uid/{uid}` | 動画詳細取得（一意キー `uid` 指定） | `200 OK` |

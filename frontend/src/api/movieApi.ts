@@ -72,6 +72,10 @@ async function requestJson<T>(
 }
 
 export const movieApi = {
+  findAll(baseUrl?: string): Promise<Movie[]> {
+    return requestJson<Movie[]>('/api/v1/movies/all', { method: 'GET' }, baseUrl);
+  },
+
   search(params: MovieSearchParams, baseUrl?: string): Promise<PageResponse<Movie>> {
     const qs = buildMovieSearchQuery(params);
     const suffix = qs ? `?${qs}` : '';

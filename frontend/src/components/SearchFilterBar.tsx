@@ -10,7 +10,6 @@ interface SearchFilterBarProps {
   loading: boolean;
   onFiltersChange: (next: FilterFormState) => void;
   onClearQuery: () => void;
-  onSubmit: () => void;
   onReset: () => void;
   onSortChange: (field: SortField, direction: SortDirection) => void;
   onPageSizeChange: (size: number) => void;
@@ -35,7 +34,6 @@ export function SearchFilterBar({
   loading,
   onFiltersChange,
   onClearQuery,
-  onSubmit,
   onReset,
   onSortChange,
   onPageSizeChange,
@@ -58,7 +56,6 @@ export function SearchFilterBar({
 
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault();
-    onSubmit();
   };
 
   const update = <K extends keyof FilterFormState>(key: K, value: FilterFormState[K]) => {
@@ -80,7 +77,7 @@ export function SearchFilterBar({
             type="text"
             value={filters.q}
             onChange={(e) => update('q', e.target.value)}
-            placeholder="タイトルまたはキーワードで検索..."
+            placeholder="タイトルまたはキーワードを入力すると即座に絞り込み（スペース区切りでAND検索）..."
             className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2 pr-9 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
           />
           <button
@@ -155,15 +152,6 @@ export function SearchFilterBar({
             ) : (
               <ChevronDown className="h-4 w-4 text-slate-400" />
             )}
-          </button>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50"
-          >
-            <Search className="h-4 w-4" />
-            検索
           </button>
 
           <button
