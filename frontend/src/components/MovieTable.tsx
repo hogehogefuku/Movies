@@ -1,0 +1,263 @@
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Pencil,
+  Play,
+  Star,
+  Trash2,
+} from 'lucide-react';
+import type { Movie, SortDirection, SortField } from '../types/movie';
+import { formatDuration, splitKeywords } from '../utils/format';
+
+interface MovieTableProps {
+  movies: Movie[];
+  sortField: SortField;
+  sortDirection: SortDirection;
+  busyUid: string | null;
+  onHeaderSort: (field: SortField) => void;
+  onEditStats: (movie: Movie) => void;
+  onEditMovie: (movie: Movie) => void;
+  onDeleteMovie: (movie: Movie) => void;
+  onIncrementAccess: (movie: Movie) => void;
+}
+
+function SortIcon({
+  field,
+  activeField,
+  direction,
+}: {
+  field: SortField;
+  activeField: SortField;
+  direction: SortDirection;
+}) {
+  if (field !== activeField) {
+    return <ArrowUpDown className="h-3.5 w-3.5 text-slate-400" />;
+  }
+  return direction === 'asc' ? (
+    <ArrowUp className="h-3.5 w-3.5 text-indigo-600" />
+  ) : (
+    <ArrowDown className="h-3.5 w-3.5 text-indigo-600" />
+  );
+}
+
+export function MovieTable({
+  movies,
+  sortField,
+  sortDirection,
+  busyUid,
+  onHeaderSort,
+  onEditStats,
+  onEditMovie,
+  onDeleteMovie,
+  onIncrementAccess,
+}: MovieTableProps) {
+  return (
+    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+      <div className="overflow-x-auto">
+        <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+          <thead className="bg-slate-50 text-xs font-semibold tracking-wide text-slate-600 uppercase">
+            <tr>
+              <th className="w-20 px-4 py-3">
+                <button
+                  type="button"
+                  onClick={() => onHeaderSort('id')}
+                  className="inline-flex items-center gap-1 hover:text-indigo-600"
+                >
+                  ID
+                  <SortIcon field="id" activeField={sortField} direction={sortDirection} />
+                </button>
+              </th>
+              <th className="min-w-[280px] px-4 py-3">
+                <button
+                  type="button"
+                  onClick={() => onHeaderSort('title')}
+                  className="inline-flex items-center gap-1 hover:text-indigo-600"
+                >
+                  タイトル / キーワード
+                  <SortIcon field="title" activeField={sortField} direction={sortDirection} />
+                </button>
+              </th>
+              <th className="w-28 px-4 py-3">
+                <button
+                  type="button"
+                  onClick={() => onHeaderSort('createdate')}
+                  className="inline-flex items-center gap-1 hover:text-indigo-600"
+                >
+                  作成日
+                  <SortIcon field="createdate" activeField={sortField} direction={sortDirection} />
+                </button>
+              </th>
+              <th className="w-24 px-4 py-3 text-right">
+                <button
+                  type="button"
+                  onClick={() => onHeaderSort('duration')}
+                  className="inline-flex items-center gap-1 hover:text-indigo-600"
+                >
+                  再生時間
+                  <SortIcon field="duration" activeField={sortField} direction={sortDirection} />
+                </button>
+              </th>
+              <th className="w-28 px-4 py-3 text-center">
+                <button
+                  type="button"
+                  onClick={() => onHeaderSort('favoriteLevel')}
+                  className="inline-flex items-center gap-1 hover:text-indigo-600"
+                >
+                  お気に入り
+                  <SortIcon
+                    field="favoriteLevel"
+                    activeField={sortField}
+                    direction={sortDirection}
+                  />
+                </button>
+              </th>
+              <th className="w-28 px-4 py-3 text-center">
+                <button
+                  type="button"
+                  onClick={() => onHeaderSort('accessCount')}
+                  className="inline-flex items-center gap-1 hover:text-indigo-600"
+                >
+                  アクセス
+                  <SortIcon field="accessCount" activeField={sortField} direction={sortDirection} />
+                </button>
+              </th>
+              <th className="w-28 px-4 py-3">フラグ</th>
+              <th className="w-36 px-4 py-3 text-right">操作</th>
+            </tr>
+          </thead>
+
+          <tbody className="divide-y divide-slate-100 bg-white">
+            {movies.map((movie) => {
+              const tags = splitKeywords(movie.keywords);
+              const isBusy = busyUid === movie.uid;
+              return (
+                <tr key={movie.id} className="transition-colors hover:bg-indigo-50/40">
+                  <td className="px-4 py-3 font-mono text-xs text-slate-500">{movie.id}</td>
+
+                  <td className="px-4 py-3">
+                    <div className="line-clamp-2 font-medium text-slate-900" title={movie.title}>
+                      {movie.title}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <span
+                        className="font-mono text-[11px] text-slate-400"
+                        title={movie.path ?? undefined}
+                      >
+                        {movie.uid}
+                      </span>
+                      {tags.slice(0, 4).map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600"
+                        >
+                          #{tag}
+                        </span>
+                      ))}
+                      {tags.length > 4 && (
+                        <span className="text-[11px] text-slate-400">+{tags.length - 4}</span>
+                      )}
+                    </div>
+                  </td>
+
+                  <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-600">
+                    {movie.createdate ?? '-'}
+                  </td>
+
+                  <td className="px-4 py-3 text-right font-mono text-xs whitespace-nowrap text-slate-700">
+                    {formatDuration(movie.duration)}
+                  </td>
+
+                  <td className="px-4 py-3 text-center whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => onEditStats(movie)}
+                      title="お気に入り度・キーワードを編集"
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition ${
+                        movie.favoriteLevel > 0
+                          ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100'
+                          : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                      }`}
+                    >
+                      <Star
+                        className={`h-3.5 w-3.5 ${
+                          movie.favoriteLevel > 0 ? 'fill-amber-400 text-amber-500' : 'text-slate-400'
+                        }`}
+                      />
+                      {movie.favoriteLevel}
+                    </button>
+                  </td>
+
+                  <td className="px-4 py-3 text-center whitespace-nowrap">
+                    <div className="inline-flex items-center gap-1.5">
+                      <span className="font-mono text-xs font-medium text-slate-700">
+                        {movie.accessCount}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => onIncrementAccess(movie)}
+                        title="アクセス回数を +1"
+                        className="inline-flex items-center gap-0.5 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-medium text-indigo-600 hover:border-indigo-300 hover:bg-indigo-50 disabled:opacity-50"
+                      >
+                        <Play className="h-3 w-3" />
+                        +1
+                      </button>
+                    </div>
+                  </td>
+
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    <div className="flex flex-wrap gap-1">
+                      {movie.uncensoredFlag === 1 && (
+                        <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-emerald-200">
+                          UC
+                        </span>
+                      )}
+                      {movie.mosaicRemovalFlag === 1 && (
+                        <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-700 ring-1 ring-sky-200">
+                          MR
+                        </span>
+                      )}
+                      {movie.uncensoredFlag !== 1 && movie.mosaicRemovalFlag !== 1 && (
+                        <span className="text-xs text-slate-300">-</span>
+                      )}
+                    </div>
+                  </td>
+
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onEditStats(movie)}
+                        title="統計（お気に入り・キーワード）編集"
+                        className="rounded-lg p-1.5 text-amber-600 hover:bg-amber-50"
+                      >
+                        <Star className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onEditMovie(movie)}
+                        title="動画情報を編集"
+                        className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteMovie(movie)}
+                        title="削除"
+                        className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
