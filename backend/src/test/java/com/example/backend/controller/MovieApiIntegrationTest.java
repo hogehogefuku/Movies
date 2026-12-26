@@ -1,0 +1,301 @@
+package com.example.backend.controller;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.example.backend.repository.MovieInfoRepository;
+import com.example.backend.repository.MovieStatsRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Testcontainers
+@ActiveProfiles("test")
+class MovieApiIntegrationTest {
+
+    @Container static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
+
+    @DynamicPropertySource
+    static void registerDataSourceProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.username", postgres::getUsername);
+        registry.add("spring.datasource.password", postgres::getPassword);
+        registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
+    }
+
+    @Autowired private MockMvc mockMvc;
+
+    @Autowired private MovieInfoRepository movieInfoRepository;
+
+    @Autowired private MovieStatsRepository movieStatsRepository;
+
+    @Autowired private JsonMapper jsonMapper;
+
+    @BeforeEach
+    void cleanUp() {
+        movieStatsRepository.deleteAll();
+        movieInfoRepository.deleteAll();
+    }
+
+    @Test
+    void fullCrudStatsAndAccessLifecycleWorksEndToEnd() throws Exception {
+        // Create
+        MvcResult created =
+                mockMvc.perform(
+                                post("/api/v1/movies")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"uid\":\"uid-e2e-1\",\"title\":\"Alpha"
+                                                    + " Movie\",\"path\":\"/v/a.mp4\",\"createdate\":\"2026-10-01\",\"uncensoredFlag\":0,\"mosaicRemovalFlag\":1,\"duration\":1800}"))
+                        .andExpect(status().isCreated())
+                        .andExpect(header().exists(HttpHeaders.LOCATION))
+                        .andExpect(jsonPath("$.uid").value("uid-e2e-1"))
+                        .andExpect(jsonPath("$.hasStats").value(false))
+                        .andExpect(jsonPath("$.accessCount").value(0))
+                        .andReturn();
+
+        long id =
+                jsonMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+        assertThat(id).isPositive();
+
+        // Duplicate uid -> 409 CONFLICT
+        mockMvc.perform(
+                        post("/api/v1/movies")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"uid\":\"uid-e2e-1\",\"title\":\"Dup\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("CONFLICT"));
+
+        // Get by id and uid
+        mockMvc.perform(get("/api/v1/movies/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Alpha Movie"));
+
+        mockMvc.perform(get("/api/v1/movies/uid/{uid}", "uid-e2e-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id));
+
+        // Update movieinfo
+        mockMvc.perform(
+                        put("/api/v1/movies/{id}", id)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"title\":\"Alpha"
+                                            + " Updated\",\"path\":\"/v/a2.mp4\",\"createdate\":\"2026-10-02\",\"uncensoredFlag\":1,\"mosaicRemovalFlag\":0,\"duration\":2400}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Alpha Updated"))
+                .andExpect(jsonPath("$.uncensoredFlag").value(1));
+
+        // Increment access count (creates movie_stats row)
+        mockMvc.perform(post("/api/v1/movies/{uid}/access", "uid-e2e-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessCount").value(1))
+                .andExpect(jsonPath("$.hasStats").value(true));
+
+        // Upsert stats (updates favoriteLevel & keywords while preserving accessCount)
+        mockMvc.perform(
+                        put("/api/v1/movies/{uid}/stats", "uid-e2e-1")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"favoriteLevel\":5,\"keywords\":\"scifi,classic\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessCount").value(1))
+                .andExpect(jsonPath("$.favoriteLevel").value(5))
+                .andExpect(jsonPath("$.keywords").value("scifi,classic"));
+
+        // Increment access count again -> 2
+        mockMvc.perform(post("/api/v1/movies/{uid}/access", "uid-e2e-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessCount").value(2));
+
+        // Delete movie removes both movieinfo and movie_stats
+        mockMvc.perform(delete("/api/v1/movies/{id}", id)).andExpect(status().isNoContent());
+
+        assertThat(movieStatsRepository.findById("uid-e2e-1")).isEmpty();
+        mockMvc.perform(get("/api/v1/movies/{id}", id))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+    }
+
+    @Test
+    void compositeSearchSupportsAllFiltersLeftJoinAndSorting() throws Exception {
+        mockMvc.perform(
+                        post("/api/v1/movies")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"uid\":\"m1\",\"title\":\"Space"
+                                            + " Odyssey\",\"path\":\"/1\",\"createdate\":\"2026-01-15\",\"uncensoredFlag\":1,\"mosaicRemovalFlag\":0,\"duration\":3600}"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(
+                        put("/api/v1/movies/m1/stats")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"accessCount\":10,\"favoriteLevel\":5,\"keywords\":\"sci-fi,masterpiece\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(
+                        post("/api/v1/movies")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"uid\":\"m2\",\"title\":\"Ocean"
+                                            + " Documentary\",\"path\":\"/2\",\"createdate\":\"2026-06-20\",\"uncensoredFlag\":0,\"mosaicRemovalFlag\":1,\"duration\":1200}"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(
+                        put("/api/v1/movies/m2/stats")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"accessCount\":3,\"favoriteLevel\":2,\"keywords\":\"nature,space\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(
+                        post("/api/v1/movies")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"uid\":\"m3\",\"title\":\"Plain"
+                                            + " Clip\",\"path\":\"/3\",\"createdate\":\"2026-12-01\",\"uncensoredFlag\":0,\"mosaicRemovalFlag\":0,\"duration\":600}"))
+                .andExpect(status().isCreated());
+
+        // Keyword matches title (m1) and movie_stats.keywords (m2), sorted by favoriteLevel desc
+        mockMvc.perform(
+                        get("/api/v1/movies")
+                                .param("q", "SPACE")
+                                .param("sort", "favoriteLevel,desc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].uid").value("m1"))
+                .andExpect(jsonPath("$.content[1].uid").value("m2"));
+
+        // Combined filter hitting only m1
+        mockMvc.perform(
+                        get("/api/v1/movies")
+                                .param("uncensoredFlag", "1")
+                                .param("mosaicRemovalFlag", "0")
+                                .param("minDuration", "3000")
+                                .param("maxDuration", "4000")
+                                .param("minFavoriteLevel", "4")
+                                .param("maxFavoriteLevel", "10")
+                                .param("minAccessCount", "5")
+                                .param("createdFrom", "2026-01-01")
+                                .param("createdTo", "2026-03-01")
+                                .param("hasStats", "true")
+                                .param("sort", "accessCount,desc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].uid").value("m1"));
+
+        // hasStats=false hits only m3
+        mockMvc.perform(get("/api/v1/movies").param("hasStats", "false").param("sort", "id,asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].uid").value("m3"))
+                .andExpect(jsonPath("$.content[0].hasStats").value(false));
+
+        // 0-match query returns empty page cleanly
+        mockMvc.perform(get("/api/v1/movies").param("q", "no-such-movie-xyz"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.content").isEmpty());
+    }
+
+    @Test
+    void errorResponsesFollowRfc7807ProblemDetail() throws Exception {
+        // Validation error on request body
+        mockMvc.perform(
+                        post("/api/v1/movies")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"uid\":\"\",\"title\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        // Stats favoriteLevel > 10 -> 400 VALIDATION_ERROR
+        mockMvc.perform(
+                        put("/api/v1/movies/u1/stats")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"favoriteLevel\":11}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        // Contradictory range -> 400 INVALID_RANGE
+        mockMvc.perform(
+                        get("/api/v1/movies")
+                                .param("minDuration", "500")
+                                .param("maxDuration", "100"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_RANGE"));
+
+        // Invalid sort -> 400 INVALID_SORT
+        mockMvc.perform(get("/api/v1/movies").param("sort", "unknown,desc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_SORT"));
+
+        // Query param validation -> 400 VALIDATION_ERROR
+        mockMvc.perform(get("/api/v1/movies").param("page", "-1").param("size", "200"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        // Invalid date format -> 400 MALFORMED_REQUEST
+        mockMvc.perform(get("/api/v1/movies").param("createdFrom", "not-a-date"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+
+        // Method not allowed -> 405
+        mockMvc.perform(patch("/api/v1/movies/1"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
+    }
+
+    @Test
+    void corsAllowsConfiguredOriginAndRejectsUnknownOrigin() throws Exception {
+        mockMvc.perform(
+                        options("/api/v1/movies")
+                                .header(HttpHeaders.ORIGIN, "http://localhost:5173")
+                                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "PUT")
+                                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "Content-Type"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        header().string(
+                                        HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN,
+                                        "http://localhost:5173"))
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS, "true"));
+
+        MvcResult rejected =
+                mockMvc.perform(
+                                get("/api/v1/movies")
+                                        .header(HttpHeaders.ORIGIN, "http://evil.example.com"))
+                        .andExpect(status().isForbidden())
+                        .andExpect(
+                                content()
+                                        .contentTypeCompatibleWith(
+                                                MediaType.APPLICATION_PROBLEM_JSON))
+                        .andReturn();
+
+        JsonNode body = jsonMapper.readTree(rejected.getResponse().getContentAsString());
+        assertThat(body.get("code").asString()).isEqualTo("FORBIDDEN");
+    }
+}

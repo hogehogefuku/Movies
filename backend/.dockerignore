@@ -1,0 +1,16 @@
+.git
+.gitignore
+.gitattributes
+.editorconfig
+.idea
+.vscode
+*.iml
+docs
+*.md
+.env
+.env.*
+!.env.example
+Dockerfile
+docker-compose.yml
+.dockerignore
+target
