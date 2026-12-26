@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { INITIAL_FILTER_STATE, type Movie } from '../types/movie';
-import { filterAndSortMovies } from './movieFilter';
+import { filterAndSortMovies, parseSearchQuery } from './movieFilter';
 
 const SAMPLE_MOVIES: Movie[] = [
   {
@@ -47,6 +47,27 @@ const SAMPLE_MOVIES: Movie[] = [
   },
 ];
 
+describe('parseSearchQuery', () => {
+  it('parses AND (space/&), OR (| with optional spaces and full-width), and NOT (-)', () => {
+    expect(parseSearchQuery('A|B C -D')).toEqual({
+      includeGroups: [['a', 'b'], ['c']],
+      excludeTerms: ['d'],
+    });
+    expect(parseSearchQuery('A | B & C')).toEqual({
+      includeGroups: [['a', 'b'], ['c']],
+      excludeTerms: [],
+    });
+    expect(parseSearchQuery('東京｜大阪　映画')).toEqual({
+      includeGroups: [['東京', '大阪'], ['映画']],
+      excludeTerms: [],
+    });
+    expect(parseSearchQuery('space| -')).toEqual({
+      includeGroups: [['space']],
+      excludeTerms: [],
+    });
+  });
+});
+
 describe('filterAndSortMovies', () => {
   it('filters incrementally by case-insensitive title and keywords with AND tokens', () => {
     const res1 = filterAndSortMovies(
@@ -65,6 +86,43 @@ describe('filterAndSortMovies', () => {
       'desc',
     );
     expect(res2.items.map((m) => m.id)).toEqual([1]);
+
+    const resAmp = filterAndSortMovies(
+      SAMPLE_MOVIES,
+      { ...INITIAL_FILTER_STATE, q: 'space&classic' },
+      'id',
+      'desc',
+    );
+    expect(resAmp.items.map((m) => m.id)).toEqual([1]);
+  });
+
+  it('supports OR (|) and NOT (-) combinations', () => {
+    // OR: Odyssey OR Plain -> id 3, 1
+    const orRes = filterAndSortMovies(
+      SAMPLE_MOVIES,
+      { ...INITIAL_FILTER_STATE, q: 'odyssey|plain' },
+      'id',
+      'desc',
+    );
+    expect(orRes.items.map((m) => m.id)).toEqual([3, 1]);
+
+    // OR with spaces around pipe: nature | plain -> id 3, 2
+    const orSpaced = filterAndSortMovies(
+      SAMPLE_MOVIES,
+      { ...INITIAL_FILTER_STATE, q: 'nature | plain' },
+      'id',
+      'desc',
+    );
+    expect(orSpaced.items.map((m) => m.id)).toEqual([3, 2]);
+
+    // Combined: (odyssey|ocean) AND space AND NOT classic -> id 2
+    const combined = filterAndSortMovies(
+      SAMPLE_MOVIES,
+      { ...INITIAL_FILTER_STATE, q: 'odyssey|ocean space -classic' },
+      'id',
+      'desc',
+    );
+    expect(combined.items.map((m) => m.id)).toEqual([2]);
   });
 
   it('applies stats, flags, duration, favorite, access, and date filters', () => {

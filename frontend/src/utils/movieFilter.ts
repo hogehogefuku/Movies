@@ -5,6 +5,52 @@ export interface FilterResult {
   rangeError: string | null;
 }
 
+export interface ParsedSearchQuery {
+  includeGroups: string[][];
+  excludeTerms: string[];
+}
+
+export function parseSearchQuery(rawQuery: string): ParsedSearchQuery {
+  const normalized = rawQuery
+    .trim()
+    .toLowerCase()
+    .replace(/｜/g, '|')
+    .replace(/＆/g, '&')
+    .replace(/\s*\|\s*/g, '|')
+    .replace(/&+/g, ' ');
+
+  if (!normalized) {
+    return { includeGroups: [], excludeTerms: [] };
+  }
+
+  const includeGroups: string[][] = [];
+  const excludeTerms: string[] = [];
+
+  for (const token of normalized.split(/\s+/)) {
+    if (!token) {
+      continue;
+    }
+    if (token.startsWith('-') && token.length > 1) {
+      const terms = token
+        .slice(1)
+        .split('|')
+        .map((t) => t.trim())
+        .filter((t) => t.length > 0);
+      excludeTerms.push(...terms);
+    } else if (token !== '-') {
+      const orTerms = token
+        .split('|')
+        .map((t) => t.trim())
+        .filter((t) => t.length > 0 && t !== '-');
+      if (orTerms.length > 0) {
+        includeGroups.push(orTerms);
+      }
+    }
+  }
+
+  return { includeGroups, excludeTerms };
+}
+
 function parseOptionalNumber(raw: string): number | null {
   const trimmed = raw.trim();
   if (trimmed === '') {
@@ -37,22 +83,26 @@ export function filterAndSortMovies(
   }
 
   const minAccess = parseOptionalNumber(filters.minAccessCount);
-  const tokens = filters.q
-    .trim()
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((t) => t.length > 0);
+  const { includeGroups, excludeTerms } = parseSearchQuery(filters.q);
   const hasStatsFilter = filters.hasStats === '' ? null : filters.hasStats === 'true';
   const uncensoredFilter = filters.uncensoredFlag === '' ? null : Number(filters.uncensoredFlag);
   const mosaicFilter =
     filters.mosaicRemovalFlag === '' ? null : Number(filters.mosaicRemovalFlag);
 
   const filtered = movies.filter((movie) => {
-    if (tokens.length > 0) {
+    if (includeGroups.length > 0 || excludeTerms.length > 0) {
       const titleLower = movie.title.toLowerCase();
       const keywordsLower = movie.keywords ? movie.keywords.toLowerCase() : '';
-      for (const token of tokens) {
-        if (!titleLower.includes(token) && !keywordsLower.includes(token)) {
+      const matchesTerm = (term: string) =>
+        titleLower.includes(term) || keywordsLower.includes(term);
+
+      for (const orGroup of includeGroups) {
+        if (!orGroup.some(matchesTerm)) {
+          return false;
+        }
+      }
+      for (const excluded of excludeTerms) {
+        if (matchesTerm(excluded)) {
           return false;
         }
       }
