@@ -1,0 +1,19 @@
+<service>
+  <id>MoviesApiService</id>
+  <name>Movies Manager API</name>
+  <description>Movies Manager Spring Boot REST API (Port 8081)</description>
+
+  <executable>C:\app\java21\bin\java.exe</executable>
+  <arguments>-Xms256m -Xmx1024m -jar "C:\app\movies-api\backend-api.jar" --spring.profiles.active=prod</arguments>
+  <workingdirectory>C:\app\movies-api</workingdirectory>
+
+  <startmode>Automatic</startmode>
+  <stoptimeout>15 sec</stoptimeout>
+  <onfailure action="restart" delay="10 sec" />
+
+  <logpath>C:\app\movies-api\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+</service>

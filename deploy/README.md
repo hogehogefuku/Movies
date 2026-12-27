@@ -48,8 +48,28 @@
 1. `192.168.1.100` で `app\movies-api\start-movies-api.bat` を実行。
 2. ブラウザで **`http://192.168.1.100/movies/`** にアクセスして動作確認！
 
-> **常駐化（任意）**: 動作確認後、NSSM（https://nssm.cc/）等で `start-movies-api.bat`（または `java.exe`）を Windows サービスとして登録すれば、PC 再起動時も自動で立ち上がります。
-> ※Windows サービスとして動かす場合、NAS（`\\192.168.1.50`）へアクセスできるよう、サービスの「ログオン」タブを普段お使いの Windows ユーザーアカウントに設定してください。
+### 6. Windows サービス化（黒い画面なしで自動起動・常駐化）
+
+**WinSW（Windows Service Wrapper）** を使うと、`C:\app\movies-api\movies-api-service.xml` だけで Windows サービス登録・自動ログローテーション・自動再起動ができます。
+
+1. すでに `start-movies-api.bat` を起動している場合は `Ctrl + C` で停止する。
+2. https://github.com/winsw/winsw/releases から安定版（`v2.12.0` など）の **`WinSW-x64.exe`** をダウンロードし、`C:\app\movies-api\` に置いてファイル名を **`movies-api-service.exe`** に変更する。
+3. `.100` サーバーで **管理者として PowerShell** を開き、以下を実行：
+   ```powershell
+   cd C:\app\movies-api
+   .\movies-api-service.exe install
+   .\movies-api-service.exe start
+   .\movies-api-service.exe status
+   ```
+4. **【動画ストリーミング用・重要】NAS（`\\192.168.1.50`）へアクセスさせるためのログオン設定**
+   - Windows の「サービス（`services.msc`）」を開く
+   - **`Movies Manager API`** を右クリック →「プロパティ」→「ログオン」タブ
+   - 「アカウント」を選択し、`.100` サーバーに普段ログインしている Windows アカウントとパスワードを設定して OK
+   - サービスを再起動（右クリック → 再起動）
+
+> **次回以降のバックエンド更新手順**
+> 1. 開発 PC で `.\deploy\deploy-backend.ps1` を実行（稼働中でも自動で `backend-api.new.jar` として配置）
+> 2. `.100` サーバーで `C:\app\movies-api\restart-movies-service.bat` を「管理者として実行」（サービス停止 → 新 JAR 差し替え → サービス起動を自動実行）
 
 ---
 

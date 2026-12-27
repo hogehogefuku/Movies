@@ -45,6 +45,8 @@ if (-not (Test-Path $normalizedTarget)) {
 
 # サーバー用補助ファイルを同期（本番の application-prod.yml は絶対に上書きしない）
 Copy-Item -Path (Join-Path $serverFilesDir "start-movies-api.bat") -Destination (Join-Path $normalizedTarget "start-movies-api.bat") -Force
+Copy-Item -Path (Join-Path $serverFilesDir "restart-movies-service.bat") -Destination (Join-Path $normalizedTarget "restart-movies-service.bat") -Force
+Copy-Item -Path (Join-Path $serverFilesDir "movies-api-service.xml") -Destination (Join-Path $normalizedTarget "movies-api-service.xml") -Force
 Copy-Item -Path (Join-Path $serverFilesDir "application-prod.yml.example") -Destination (Join-Path $normalizedTarget "application-prod.yml.example") -Force
 
 $newJarDest = Join-Path $normalizedTarget "backend-api.new.jar"
