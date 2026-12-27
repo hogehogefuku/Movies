@@ -23,6 +23,7 @@ import {
   type Movie,
   type MovieStatsRequest,
   type MovieUpdateRequest,
+  type SearchPreset,
   type SortDirection,
   type SortField,
   type ValidationErrorDetail,
@@ -48,6 +49,7 @@ export default function App() {
 
   // All movies cached in browser memory (loaded once on initial mount)
   const [allMovies, setAllMovies] = useState<Movie[]>([]);
+  const [searchPresets, setSearchPresets] = useState<SearchPreset[]>([]);
   const [initialized, setInitialized] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -101,6 +103,33 @@ export default function App() {
   useEffect(() => {
     void loadAllMovies(false);
   }, [loadAllMovies]);
+
+  // Load search preset chips from public/search-presets.json
+  useEffect(() => {
+    let active = true;
+    fetch('/search-presets.json')
+      .then((res) => (res.ok ? (res.json() as Promise<SearchPreset[]>) : []))
+      .then((items) => {
+        if (active && Array.isArray(items)) {
+          setSearchPresets(
+            items.filter(
+              (item) =>
+                item &&
+                typeof item.label === 'string' &&
+                typeof item.value === 'string' &&
+                item.label.trim().length > 0 &&
+                item.value.trim().length > 0,
+            ),
+          );
+        }
+      })
+      .catch(() => {
+        // Preset file is optional
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Client-side instant filtering & sorting (zero DB access)
   const { items: filteredMovies, rangeError } = useMemo(
@@ -369,6 +398,7 @@ export default function App() {
           <>
             <SearchFilterBar
               filters={filters}
+              presets={searchPresets}
               sortField={sortField}
               sortDirection={sortDirection}
               pageSize={pageSize}

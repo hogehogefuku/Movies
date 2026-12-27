@@ -65,6 +65,14 @@ describe('parseSearchQuery', () => {
       includeGroups: [['space']],
       excludeTerms: [],
     });
+    expect(parseSearchQuery('葉月麗||葉月 麗')).toEqual({
+      includeGroups: [['葉月麗', '葉月 麗']],
+      excludeTerms: [],
+    });
+    expect(parseSearchQuery(' ミッシェル||Michelle||ミシェル ')).toEqual({
+      includeGroups: [['ミッシェル', 'michelle', 'ミシェル']],
+      excludeTerms: [],
+    });
   });
 });
 

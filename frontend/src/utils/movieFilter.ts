@@ -11,17 +11,29 @@ export interface ParsedSearchQuery {
 }
 
 export function parseSearchQuery(rawQuery: string): ParsedSearchQuery {
-  const normalized = rawQuery
+  const preNormalized = rawQuery
     .trim()
     .toLowerCase()
     .replace(/｜/g, '|')
-    .replace(/＆/g, '&')
-    .replace(/\s*\|\s*/g, '|')
-    .replace(/&+/g, ' ');
+    .replace(/＆/g, '&');
 
-  if (!normalized) {
+  if (!preNormalized) {
     return { includeGroups: [], excludeTerms: [] };
   }
+
+  // "||" separates full OR phrases (preserving internal spaces such as "葉月麗||葉月 麗")
+  if (preNormalized.includes('||')) {
+    const phrases = preNormalized
+      .split(/\|\|+/)
+      .map((p) => p.trim())
+      .filter((p) => p.length > 0 && p !== '-');
+    return {
+      includeGroups: phrases.length > 0 ? [phrases] : [],
+      excludeTerms: [],
+    };
+  }
+
+  const normalized = preNormalized.replace(/\s*\|\s*/g, '|').replace(/&+/g, ' ');
 
   const includeGroups: string[][] = [];
   const excludeTerms: string[] = [];

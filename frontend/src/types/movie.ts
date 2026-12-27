@@ -90,6 +90,11 @@ export interface ProblemDetail {
   errors?: ValidationErrorDetail[];
 }
 
+export interface SearchPreset {
+  label: string;
+  value: string;
+}
+
 export interface FilterFormState {
   q: string;
   hasStats: '' | 'true' | 'false';

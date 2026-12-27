@@ -1,9 +1,12 @@
 import { ChevronDown, ChevronUp, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
-import type { FilterFormState, SortDirection, SortField } from '../types/movie';
+import type { FilterFormState, SearchPreset, SortDirection, SortField } from '../types/movie';
+
+const INITIAL_PRESET_LIMIT = 14;
 
 interface SearchFilterBarProps {
   filters: FilterFormState;
+  presets: SearchPreset[];
   sortField: SortField;
   sortDirection: SortDirection;
   pageSize: number;
@@ -28,6 +31,7 @@ const SORT_OPTIONS: { label: string; field: SortField; direction: SortDirection 
 
 export function SearchFilterBar({
   filters,
+  presets,
   sortField,
   sortDirection,
   pageSize,
@@ -39,7 +43,11 @@ export function SearchFilterBar({
   onPageSizeChange,
 }: SearchFilterBarProps) {
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showAllPresets, setShowAllPresets] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const visiblePresets = showAllPresets ? presets : presets.slice(0, INITIAL_PRESET_LIMIT);
+  const hasMorePresets = presets.length > INITIAL_PRESET_LIMIT;
 
   const activeAdvancedCount = [
     filters.hasStats,
@@ -175,7 +183,8 @@ export function SearchFilterBar({
           : AND検索
         </span>
         <span>
-          <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-slate-700">|</code>{' '}
+          <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-slate-700">|</code> /{' '}
+          <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-slate-700">||</code>{' '}
           : OR検索（例: <span className="font-mono">A|B</span>）
         </span>
         <span>
@@ -183,6 +192,50 @@ export function SearchFilterBar({
           : 除外（例: <span className="font-mono">-demo</span>）
         </span>
       </div>
+
+      {presets.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3">
+          {visiblePresets.map((preset) => {
+            const normalizedValue = preset.value.trim();
+            const isActive = filters.q.trim() === normalizedValue;
+            return (
+              <button
+                key={`${preset.label}-${normalizedValue}`}
+                type="button"
+                onClick={() => update('q', isActive ? '' : normalizedValue)}
+                title={normalizedValue}
+                className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                  isActive
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700 shadow-xs'
+                    : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50'
+                }`}
+              >
+                {preset.label.trim()}
+              </button>
+            );
+          })}
+
+          {hasMorePresets && (
+            <button
+              type="button"
+              onClick={() => setShowAllPresets((prev) => !prev)}
+              className="ml-auto inline-flex items-center gap-0.5 rounded-full px-2.5 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+            >
+              {showAllPresets ? (
+                <>
+                  閉じる
+                  <ChevronUp className="h-3.5 w-3.5" />
+                </>
+              ) : (
+                <>
+                  全表示 ({presets.length})
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </>
+              )}
+            </button>
+          )}
+        </div>
+      )}
 
       {showAdvanced && (
         <div className="mt-4 grid grid-cols-1 gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2 lg:grid-cols-4">
