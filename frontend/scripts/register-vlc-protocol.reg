@@ -1,0 +1,12 @@
+Windows Registry Editor Version 5.00
+
+[HKEY_CURRENT_USER\Software\Classes\vlc]
+@="URL:VLC Kidou Protocol"
+"URL Protocol"=""
+
+[HKEY_CURRENT_USER\Software\Classes\vlc\shell]
+
+[HKEY_CURRENT_USER\Software\Classes\vlc\shell\open]
+
+[HKEY_CURRENT_USER\Software\Classes\vlc\shell\open\command]
+@="\"C:\\kidou\\kidou.bat\" \"%1\""

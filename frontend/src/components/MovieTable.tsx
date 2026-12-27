@@ -16,6 +16,7 @@ interface MovieTableProps {
   sortDirection: SortDirection;
   busyUid: string | null;
   onHeaderSort: (field: SortField) => void;
+  onSelectMovie: (movie: Movie) => void;
   onEditStats: (movie: Movie) => void;
   onEditMovie: (movie: Movie) => void;
   onDeleteMovie: (movie: Movie) => void;
@@ -47,6 +48,7 @@ export function MovieTable({
   sortDirection,
   busyUid,
   onHeaderSort,
+  onSelectMovie,
   onEditStats,
   onEditMovie,
   onDeleteMovie,
@@ -132,7 +134,11 @@ export function MovieTable({
               const tags = splitKeywords(movie.keywords);
               const isBusy = busyUid === movie.uid;
               return (
-                <tr key={movie.id} className="transition-colors hover:bg-indigo-50/40">
+                <tr
+                  key={movie.id}
+                  onClick={() => onSelectMovie(movie)}
+                  className="cursor-pointer transition-colors hover:bg-indigo-50/50"
+                >
                   <td className="px-4 py-3 font-mono text-xs text-slate-500">{movie.id}</td>
 
                   <td className="px-4 py-3">
@@ -171,7 +177,10 @@ export function MovieTable({
                   <td className="px-4 py-3 text-center whitespace-nowrap">
                     <button
                       type="button"
-                      onClick={() => onEditStats(movie)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEditStats(movie);
+                      }}
                       title="お気に入り度・キーワードを編集"
                       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition ${
                         movie.favoriteLevel > 0
@@ -196,7 +205,10 @@ export function MovieTable({
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => onIncrementAccess(movie)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onIncrementAccess(movie);
+                        }}
                         title="アクセス回数を +1"
                         className="inline-flex items-center gap-0.5 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-medium text-indigo-600 hover:border-indigo-300 hover:bg-indigo-50 disabled:opacity-50"
                       >
@@ -224,7 +236,10 @@ export function MovieTable({
                     </div>
                   </td>
 
-                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                  <td
+                    className="px-4 py-3 text-right whitespace-nowrap"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <div className="inline-flex items-center gap-1">
                       <button
                         type="button"

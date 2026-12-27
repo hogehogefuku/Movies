@@ -5,6 +5,7 @@ import { formatDuration, splitKeywords } from '../utils/format';
 interface MovieCardsProps {
   movies: Movie[];
   busyUid: string | null;
+  onSelectMovie: (movie: Movie) => void;
   onEditStats: (movie: Movie) => void;
   onEditMovie: (movie: Movie) => void;
   onDeleteMovie: (movie: Movie) => void;
@@ -14,6 +15,7 @@ interface MovieCardsProps {
 export function MovieCards({
   movies,
   busyUid,
+  onSelectMovie,
   onEditStats,
   onEditMovie,
   onDeleteMovie,
@@ -27,7 +29,8 @@ export function MovieCards({
         return (
           <div
             key={movie.id}
-            className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-indigo-200 hover:shadow-sm"
+            onClick={() => onSelectMovie(movie)}
+            className="flex cursor-pointer flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-indigo-300 hover:shadow-md"
           >
             <div>
               <div className="flex items-start justify-between gap-2">
@@ -45,7 +48,10 @@ export function MovieCards({
                   )}
                   <button
                     type="button"
-                    onClick={() => onEditStats(movie)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onEditStats(movie);
+                    }}
                     className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
                       movie.favoriteLevel > 0
                         ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-200'
@@ -97,7 +103,10 @@ export function MovieCards({
               )}
             </div>
 
-            <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+            <div
+              className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3"
+              onClick={(e) => e.stopPropagation()}
+            >
               <button
                 type="button"
                 disabled={isBusy}

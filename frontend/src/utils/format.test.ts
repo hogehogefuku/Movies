@@ -1,10 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildMovieSearchQuery,
+  buildThumbnailUrl,
+  buildVlcLaunchUrl,
   formatDuration,
   getVisiblePages,
   splitKeywords,
 } from './format';
+
+describe('buildThumbnailUrl', () => {
+  it('builds thumbnail jpg URL from base URL and uid', () => {
+    expect(buildThumbnailUrl('abc123', 'http://192.168.1.100/thumbnails/')).toBe(
+      'http://192.168.1.100/thumbnails/abc123.jpg',
+    );
+    expect(buildThumbnailUrl('abc123', 'http://192.168.1.100/thumbnails')).toBe(
+      'http://192.168.1.100/thumbnails/abc123.jpg',
+    );
+  });
+});
+
+describe('buildVlcLaunchUrl', () => {
+  it('encodes UNC path with custom protocol compatible with Vlc.java URLDecoder', () => {
+    const uncPath = '\\\\192.168.1.50\\Vol2\\G\\ゴジラ 怪獣総進撃.m4v';
+    const url = buildVlcLaunchUrl(uncPath, undefined, 'vlc');
+    expect(url.startsWith('vlc:')).toBe(true);
+    expect(decodeURIComponent(url.replace(/^[a-zA-Z]+:/, ''))).toBe(uncPath);
+  });
+
+  it('appends --start-time when provided', () => {
+    const url = buildVlcLaunchUrl('C:\\movies\\demo.mp4', 125, 'vlc');
+    expect(decodeURIComponent(url.replace(/^[a-zA-Z]+:/, ''))).toBe(
+      'C:\\movies\\demo.mp4 --start-time=125',
+    );
+  });
+});
 
 describe('formatDuration', () => {
   it('formats minutes and seconds cleanly', () => {

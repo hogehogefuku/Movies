@@ -13,6 +13,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'rea
 import { ApiError, movieApi } from './api/movieApi';
 import { DeleteConfirmModal } from './components/DeleteConfirmModal';
 import { MovieCards } from './components/MovieCards';
+import { MovieDetailView } from './components/MovieDetailView';
 import { MovieFormModal } from './components/MovieFormModal';
 import { MovieStatsModal } from './components/MovieStatsModal';
 import { MovieTable } from './components/MovieTable';
@@ -29,6 +30,7 @@ import {
   type SortField,
   type ValidationErrorDetail,
 } from './types/movie';
+import { buildVlcLaunchUrl } from './utils/format';
 import { filterAndSortMovies } from './utils/movieFilter';
 
 type ViewMode = 'table' | 'card';
@@ -55,6 +57,7 @@ export default function App() {
   const [busyUid, setBusyUid] = useState<string | null>(null);
 
   // Modals
+  const [selectedMovieId, setSelectedMovieId] = useState<number | null>(null);
   const [statsTarget, setStatsTarget] = useState<Movie | null>(null);
   const [formModalState, setFormModalState] = useState<{ open: boolean; movie: Movie | null }>({
     open: false,
@@ -120,6 +123,12 @@ export default function App() {
     return filteredMovies.slice(start, start + pageSize);
   }, [filteredMovies, safePage, pageSize]);
 
+  const selectedIndex = useMemo(
+    () => (selectedMovieId === null ? -1 : filteredMovies.findIndex((m) => m.id === selectedMovieId)),
+    [filteredMovies, selectedMovieId],
+  );
+  const selectedMovie = selectedIndex >= 0 ? filteredMovies[selectedIndex] : null;
+
   const handleFiltersChange = (next: FilterFormState) => {
     setPage(0);
     setFilters(next);
@@ -172,6 +181,61 @@ export default function App() {
       showToast('error', err instanceof ApiError ? err.message : 'アクセス回数の更新に失敗しました。');
     } finally {
       setBusyUid(null);
+    }
+  };
+
+  const handlePlayVideo = async (movie: Movie, shouldIncrement: boolean) => {
+    if (!movie.path) {
+      showToast('error', '動画パスが設定されていません。');
+      return;
+    }
+
+    // Launch local kidou.bat via registered custom URL protocol (e.g. vlc:<encodedPath>)
+    const launchUrl = buildVlcLaunchUrl(movie.path);
+    window.location.href = launchUrl;
+
+    if (!shouldIncrement) {
+      return;
+    }
+
+    setBusyUid(movie.uid);
+    try {
+      const updated = await movieApi.incrementAccess(movie.uid);
+      replaceMovieInCache(updated);
+      showToast('success', `VLC 起動リクエスト送信（アクセス回数: ${updated.accessCount} 回）`);
+    } catch (err) {
+      showToast('error', err instanceof ApiError ? err.message : 'アクセス回数の更新に失敗しました。');
+    } finally {
+      setBusyUid(null);
+    }
+  };
+
+  const handleUpdateFavoriteInline = async (movie: Movie, nextFavoriteLevel: number) => {
+    setModalSaving(true);
+    try {
+      const updated = await movieApi.upsertStats(movie.uid, {
+        favoriteLevel: nextFavoriteLevel,
+        keywords: movie.keywords,
+      });
+      replaceMovieInCache(updated);
+      showToast('success', `お気に入り度を ${updated.favoriteLevel} に更新しました。`);
+    } catch (err) {
+      showToast('error', err instanceof ApiError ? err.message : 'お気に入り度の更新に失敗しました。');
+    } finally {
+      setModalSaving(false);
+    }
+  };
+
+  const handleSaveStatsInline = async (uid: string, payload: MovieStatsRequest) => {
+    setModalSaving(true);
+    try {
+      const updated = await movieApi.upsertStats(uid, payload);
+      replaceMovieInCache(updated);
+      showToast('success', 'キーワードを更新しました。');
+    } catch (err) {
+      showToast('error', err instanceof ApiError ? err.message : '統計情報の更新に失敗しました。');
+    } finally {
+      setModalSaving(false);
     }
   };
 
@@ -237,6 +301,7 @@ export default function App() {
     try {
       await movieApi.delete(movie.id);
       setAllMovies((prev) => prev.filter((item) => item.id !== movie.id));
+      setSelectedMovieId((prev) => (prev === movie.id ? null : prev));
       setDeleteTarget(null);
       showToast('success', `動画 (#${movie.id}) を削除しました。`);
     } catch (err) {
@@ -253,7 +318,11 @@ export default function App() {
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setSelectedMovieId(null)}
+            className="flex items-center gap-2.5 text-left"
+          >
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
               <Film className="h-5 w-5" />
             </div>
@@ -266,7 +335,7 @@ export default function App() {
                   : '全件データを読み込み中...'}
               </p>
             </div>
-          </div>
+          </button>
 
           <div className="flex items-center gap-2">
             <button
@@ -325,86 +394,120 @@ export default function App() {
 
       {/* Main */}
       <main className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6">
-        <SearchFilterBar
-          filters={filters}
-          sortField={sortField}
-          sortDirection={sortDirection}
-          pageSize={pageSize}
-          loading={loading}
-          onFiltersChange={handleFiltersChange}
-          onClearQuery={handleClearQuery}
-          onReset={handleReset}
-          onSortChange={handleSortChange}
-          onPageSizeChange={handlePageSizeChange}
-        />
-
-        {(loadError || rangeError) && (
-          <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{loadError ?? rangeError}</span>
-          </div>
-        )}
-
-        {loading && !initialized ? (
-          <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white py-20 text-sm text-slate-500">
-            <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
-            全動画データを DB から読み込み中...
-          </div>
-        ) : totalElements === 0 && !rangeError ? (
-          <div className="rounded-xl border border-slate-200 bg-white py-16 text-center text-sm text-slate-500">
-            条件に一致する動画が見つかりませんでした。検索条件を変更してお試しください。
-          </div>
-        ) : totalElements > 0 ? (
+        {selectedMovie ? (
+          <MovieDetailView
+            movie={selectedMovie}
+            busyUid={busyUid}
+            savingStats={modalSaving}
+            hasPrev={selectedIndex > 0}
+            hasNext={selectedIndex >= 0 && selectedIndex < filteredMovies.length - 1}
+            onBack={() => setSelectedMovieId(null)}
+            onPrev={() => {
+              if (selectedIndex > 0) {
+                setSelectedMovieId(filteredMovies[selectedIndex - 1].id);
+              }
+            }}
+            onNext={() => {
+              if (selectedIndex >= 0 && selectedIndex < filteredMovies.length - 1) {
+                setSelectedMovieId(filteredMovies[selectedIndex + 1].id);
+              }
+            }}
+            onUpdateFavoriteInline={handleUpdateFavoriteInline}
+            onSaveStatsInline={handleSaveStatsInline}
+            onPlayVideo={handlePlayVideo}
+            onEditMovie={(movie) => {
+              setModalError(null);
+              setModalFieldErrors([]);
+              setFormModalState({ open: true, movie });
+            }}
+            onDeleteMovie={setDeleteTarget}
+          />
+        ) : (
           <>
-            <div className={isFilteringStale ? 'opacity-70 transition-opacity' : ''}>
-              {viewMode === 'table' ? (
-                <MovieTable
-                  movies={pagedMovies}
-                  sortField={sortField}
-                  sortDirection={sortDirection}
-                  busyUid={busyUid}
-                  onHeaderSort={handleHeaderSort}
-                  onEditStats={(movie) => {
-                    setModalError(null);
-                    setStatsTarget(movie);
-                  }}
-                  onEditMovie={(movie) => {
-                    setModalError(null);
-                    setModalFieldErrors([]);
-                    setFormModalState({ open: true, movie });
-                  }}
-                  onDeleteMovie={setDeleteTarget}
-                  onIncrementAccess={handleIncrementAccess}
-                />
-              ) : (
-                <MovieCards
-                  movies={pagedMovies}
-                  busyUid={busyUid}
-                  onEditStats={(movie) => {
-                    setModalError(null);
-                    setStatsTarget(movie);
-                  }}
-                  onEditMovie={(movie) => {
-                    setModalError(null);
-                    setModalFieldErrors([]);
-                    setFormModalState({ open: true, movie });
-                  }}
-                  onDeleteMovie={setDeleteTarget}
-                  onIncrementAccess={handleIncrementAccess}
-                />
-              )}
-            </div>
-
-            <Pagination
-              page={safePage}
-              size={pageSize}
-              totalElements={totalElements}
-              totalPages={totalPages}
+            <SearchFilterBar
+              filters={filters}
+              sortField={sortField}
+              sortDirection={sortDirection}
+              pageSize={pageSize}
               loading={loading}
-              onPageChange={setPage}
+              onFiltersChange={handleFiltersChange}
+              onClearQuery={handleClearQuery}
+              onReset={handleReset}
+              onSortChange={handleSortChange}
+              onPageSizeChange={handlePageSizeChange}
             />
+
+            {(loadError || rangeError) && (
+              <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{loadError ?? rangeError}</span>
+              </div>
+            )}
+
+            {loading && !initialized ? (
+              <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white py-20 text-sm text-slate-500">
+                <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
+                全動画データを DB から読み込み中...
+              </div>
+            ) : totalElements === 0 && !rangeError ? (
+              <div className="rounded-xl border border-slate-200 bg-white py-16 text-center text-sm text-slate-500">
+                条件に一致する動画が見つかりませんでした。検索条件を変更してお試しください。
+              </div>
+            ) : totalElements > 0 ? (
+              <>
+                <div className={isFilteringStale ? 'opacity-70 transition-opacity' : ''}>
+                  {viewMode === 'table' ? (
+                    <MovieTable
+                      movies={pagedMovies}
+                      sortField={sortField}
+                      sortDirection={sortDirection}
+                      busyUid={busyUid}
+                      onHeaderSort={handleHeaderSort}
+                      onSelectMovie={(movie) => setSelectedMovieId(movie.id)}
+                      onEditStats={(movie) => {
+                        setModalError(null);
+                        setStatsTarget(movie);
+                      }}
+                      onEditMovie={(movie) => {
+                        setModalError(null);
+                        setModalFieldErrors([]);
+                        setFormModalState({ open: true, movie });
+                      }}
+                      onDeleteMovie={setDeleteTarget}
+                      onIncrementAccess={handleIncrementAccess}
+                    />
+                  ) : (
+                    <MovieCards
+                      movies={pagedMovies}
+                      busyUid={busyUid}
+                      onSelectMovie={(movie) => setSelectedMovieId(movie.id)}
+                      onEditStats={(movie) => {
+                        setModalError(null);
+                        setStatsTarget(movie);
+                      }}
+                      onEditMovie={(movie) => {
+                        setModalError(null);
+                        setModalFieldErrors([]);
+                        setFormModalState({ open: true, movie });
+                      }}
+                      onDeleteMovie={setDeleteTarget}
+                      onIncrementAccess={handleIncrementAccess}
+                    />
+                  )}
+                </div>
+
+                <Pagination
+                  page={safePage}
+                  size={pageSize}
+                  totalElements={totalElements}
+                  totalPages={totalPages}
+                  loading={loading}
+                  onPageChange={setPage}
+                />
+              </>
+            ) : null}
           </>
-        ) : null}
+        )}
       </main>
 
       {/* Modals */}

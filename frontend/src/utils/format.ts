@@ -1,5 +1,31 @@
 import type { MovieSearchParams } from '../types/movie';
 
+const DEFAULT_THUMBNAIL_BASE = (
+  import.meta.env.VITE_THUMBNAIL_BASE_URL ?? 'http://192.168.1.100/thumbnails'
+).replace(/\/+$/, '');
+
+const DEFAULT_VIDEO_PROTOCOL = (import.meta.env.VITE_VIDEO_PROTOCOL ?? 'vlc')
+  .replace(/:+$/, '')
+  .trim();
+
+export function buildThumbnailUrl(uid: string, baseUrl: string = DEFAULT_THUMBNAIL_BASE): string {
+  const normalizedBase = baseUrl.replace(/\/+$/, '');
+  return `${normalizedBase}/${encodeURIComponent(uid)}.jpg`;
+}
+
+export function buildVlcLaunchUrl(
+  filePath: string,
+  startTimeSeconds?: number,
+  protocol: string = DEFAULT_VIDEO_PROTOCOL,
+): string {
+  const cleanProtocol = protocol.replace(/:+$/, '').trim() || 'vlc';
+  const rawArg =
+    startTimeSeconds != null && startTimeSeconds > 0
+      ? `${filePath} --start-time=${Math.floor(startTimeSeconds)}`
+      : filePath;
+  return `${cleanProtocol}:${encodeURIComponent(rawArg)}`;
+}
+
 export function formatDuration(seconds: number | null | undefined): string {
   if (seconds == null || Number.isNaN(seconds) || seconds < 0) {
     return '-';
