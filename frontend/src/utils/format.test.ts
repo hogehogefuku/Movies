@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   buildMovieSearchQuery,
   buildMovieStreamUrl,
+  buildMovieTranscodeUrl,
   buildThumbnailUrl,
   buildVlcLaunchUrl,
   formatDuration,
   getAccessTier,
   getVisiblePages,
   isBrowserStreamablePath,
+  isTranscodeStreamablePath,
   splitKeywords,
 } from './format';
 
@@ -39,15 +41,23 @@ describe('buildVlcLaunchUrl', () => {
 });
 
 describe('stream helpers', () => {
-  it('builds stream URL and checks mp4/m4v browser streamability', () => {
+  it('builds stream/transcode URLs and checks browser/transcode streamability', () => {
     expect(buildMovieStreamUrl(42, 'http://localhost:8080/')).toBe(
       'http://localhost:8080/api/v1/movies/42/stream',
+    );
+    expect(buildMovieTranscodeUrl(42, 0, '/movies')).toBe('/movies/api/v1/movies/42/transcode');
+    expect(buildMovieTranscodeUrl(42, 125.8, '/movies/')).toBe(
+      '/movies/api/v1/movies/42/transcode?start=125',
     );
     expect(isBrowserStreamablePath('\\\\192.168.1.50\\Vol2\\a.mp4')).toBe(true);
     expect(isBrowserStreamablePath('\\\\192.168.1.50\\Vol2\\a.M4V')).toBe(true);
     expect(isBrowserStreamablePath('\\\\192.168.1.50\\Vol2\\a.wmv')).toBe(false);
     expect(isBrowserStreamablePath('\\\\192.168.1.50\\Vol2\\a.avi')).toBe(false);
     expect(isBrowserStreamablePath(null)).toBe(false);
+    expect(isTranscodeStreamablePath('\\\\192.168.1.50\\Vol2\\a.WMV')).toBe(true);
+    expect(isTranscodeStreamablePath('\\\\192.168.1.50\\Vol2\\a.avi')).toBe(true);
+    expect(isTranscodeStreamablePath('\\\\192.168.1.50\\Vol2\\a.mp4')).toBe(false);
+    expect(isTranscodeStreamablePath(null)).toBe(false);
   });
 });
 

@@ -23,12 +23,33 @@ export function buildMovieStreamUrl(movieId: number, baseUrl: string = DEFAULT_A
   return `${normalizedBase}/api/v1/movies/${movieId}/stream`;
 }
 
+export function buildMovieTranscodeUrl(
+  movieId: number,
+  startSeconds = 0,
+  baseUrl: string = DEFAULT_API_BASE,
+): string {
+  const normalizedBase = baseUrl.replace(/\/+$/, '');
+  const safeStart = Math.max(0, Math.floor(startSeconds));
+  const query = safeStart > 0 ? `?start=${safeStart}` : '';
+  return `${normalizedBase}/api/v1/movies/${movieId}/transcode${query}`;
+}
+
 export function isBrowserStreamablePath(filePath: string | null | undefined): boolean {
   if (!filePath) {
     return false;
   }
   const lower = filePath.trim().toLowerCase();
   return lower.endsWith('.mp4') || lower.endsWith('.m4v');
+}
+
+const TRANSCODE_EXTENSIONS = ['.wmv', '.avi', '.mkv', '.mov', '.flv', '.mpg', '.mpeg'];
+
+export function isTranscodeStreamablePath(filePath: string | null | undefined): boolean {
+  if (!filePath) {
+    return false;
+  }
+  const lower = filePath.trim().toLowerCase();
+  return TRANSCODE_EXTENSIONS.some((ext) => lower.endsWith(ext));
 }
 
 export function buildVlcLaunchUrl(

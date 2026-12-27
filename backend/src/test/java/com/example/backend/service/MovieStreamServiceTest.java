@@ -2,19 +2,27 @@ package com.example.backend.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.example.backend.config.MediaProperties;
 import com.example.backend.entity.MovieInfo;
 import com.example.backend.exception.ResourceNotFoundException;
+import com.example.backend.exception.TranscoderUnavailableException;
 import com.example.backend.exception.UnsupportedMediaFormatException;
 import com.example.backend.repository.MovieInfoRepository;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -42,7 +50,10 @@ class MovieStreamServiceTest {
                         List.of(
                                 new MediaProperties.PathMapping(
                                         "\\\\192.168.1.50\\Vol2", tempDir.toString())),
-                        8L);
+                        8L,
+                        null,
+                        null,
+                        null);
         MovieStreamService service = new MovieStreamService(movieInfoRepository, props);
         MovieInfo movie =
                 new MovieInfo(
@@ -78,6 +89,9 @@ class MovieStreamServiceTest {
                                 new MediaProperties.PathMapping("", ""),
                                 new MediaProperties.PathMapping(
                                         "\\\\192.168.1.50\\Vol1\\", tempDir.toString())),
+                        null,
+                        null,
+                        null,
                         null);
         MovieStreamService service = new MovieStreamService(movieInfoRepository, props);
         MovieInfo movie =
@@ -97,7 +111,7 @@ class MovieStreamServiceTest {
 
     @Test
     void prepareStreamRejectsUnsupportedExtensionWith415() {
-        MediaProperties props = new MediaProperties(List.of(), 1024L);
+        MediaProperties props = new MediaProperties(List.of(), 1024L, null, null, null);
         MovieStreamService service = new MovieStreamService(movieInfoRepository, props);
         MovieInfo wmv =
                 new MovieInfo(
@@ -121,7 +135,10 @@ class MovieStreamServiceTest {
                         List.of(
                                 new MediaProperties.PathMapping(
                                         "\\\\192.168.1.50\\Vol2", tempDir.toString())),
-                        1024L);
+                        1024L,
+                        null,
+                        null,
+                        null);
         MovieStreamService service = new MovieStreamService(movieInfoRepository, props);
 
         when(movieInfoRepository.findById(99L)).thenReturn(Optional.empty());
@@ -176,5 +193,103 @@ class MovieStreamServiceTest {
                                         0)));
         assertThatThrownBy(() -> service.prepareStream(13L, new HttpHeaders()))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void buildFfmpegCommandIncludesSeekOnlyWhenStartPositive() {
+        MediaProperties props =
+                new MediaProperties(List.of(), 1024L, "/usr/bin/ffmpeg", "ultrafast", 25);
+        MovieStreamService service = new MovieStreamService(movieInfoRepository, props);
+        Path wmv = tempDir.resolve("clip.wmv");
+
+        List<String> fromStart = service.buildFfmpegCommand(wmv, 0L);
+        assertThat(fromStart).doesNotContain("-ss");
+        assertThat(fromStart)
+                .containsSubsequence("/usr/bin/ffmpeg", "-i", wmv.toString())
+                .containsSubsequence("-preset", "ultrafast", "-tune", "zerolatency")
+                .containsSubsequence("-crf", "25")
+                .containsSubsequence("-frag_duration", "500000", "-flush_packets", "1")
+                .contains("frag_keyframe+empty_moov+default_base_moof", "pipe:1");
+
+        List<String> seeked = service.buildFfmpegCommand(wmv, 95L);
+        assertThat(seeked)
+                .containsSubsequence("-noaccurate_seek", "-ss", "95", "-i", wmv.toString());
+    }
+
+    @Test
+    void prepareTranscodeRejectsNonVideoAndThrows503WhenFfmpegMissing() throws Exception {
+        Path wmv = tempDir.resolve("clip.wmv");
+        Files.write(wmv, "dummy-wmv".getBytes(StandardCharsets.UTF_8));
+        MediaProperties props =
+                new MediaProperties(
+                        List.of(
+                                new MediaProperties.PathMapping(
+                                        "\\\\192.168.1.50\\Vol2", tempDir.toString())),
+                        1024L,
+                        "/nonexistent-dir/missing-ffmpeg",
+                        "veryfast",
+                        23);
+        MovieStreamService service = new MovieStreamService(movieInfoRepository, props);
+
+        MovieInfo txt =
+                new MovieInfo(
+                        "u20",
+                        "Text",
+                        "\\\\192.168.1.50\\Vol2\\notes.txt",
+                        LocalDate.now(),
+                        0,
+                        0,
+                        0);
+        when(movieInfoRepository.findById(20L)).thenReturn(Optional.of(txt));
+        assertThatThrownBy(() -> service.prepareTranscode(20L, 0L))
+                .isInstanceOf(UnsupportedMediaFormatException.class);
+
+        MovieInfo wmvMovie =
+                new MovieInfo(
+                        "u21",
+                        "Clip",
+                        "\\\\192.168.1.50\\Vol2\\clip.wmv",
+                        LocalDate.now(),
+                        0,
+                        0,
+                        120);
+        when(movieInfoRepository.findById(21L)).thenReturn(Optional.of(wmvMovie));
+        assertThatThrownBy(() -> service.prepareTranscode(21L, 30L))
+                .isInstanceOf(TranscoderUnavailableException.class);
+    }
+
+    @Test
+    void pipeProcessOutputStreamsBytesAndDestroysProcessOnNormalExitAndClientDisconnect()
+            throws Exception {
+        MediaProperties props = new MediaProperties(List.of(), 1024L, null, null, null);
+        MovieStreamService service = new MovieStreamService(movieInfoRepository, props);
+
+        Process normalProcess = mock(Process.class);
+        when(normalProcess.getInputStream())
+                .thenReturn(
+                        new ByteArrayInputStream("fmp4-bytes".getBytes(StandardCharsets.UTF_8)));
+        when(normalProcess.isAlive()).thenReturn(false);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        service.pipeProcessOutput(normalProcess, out);
+        assertThat(out.toString(StandardCharsets.UTF_8)).isEqualTo("fmp4-bytes");
+        verify(normalProcess).destroy();
+
+        Process stubbornProcess = mock(Process.class);
+        when(stubbornProcess.getInputStream())
+                .thenReturn(new ByteArrayInputStream("chunk".getBytes(StandardCharsets.UTF_8)));
+        when(stubbornProcess.isAlive()).thenReturn(true, true);
+        when(stubbornProcess.waitFor(500L, TimeUnit.MILLISECONDS)).thenReturn(false);
+
+        OutputStream failingOut =
+                new OutputStream() {
+                    @Override
+                    public void write(int b) throws IOException {
+                        throw new IOException("client disconnected");
+                    }
+                };
+        service.pipeProcessOutput(stubbornProcess, failingOut);
+        verify(stubbornProcess).destroy();
+        verify(stubbornProcess).destroyForcibly();
     }
 }

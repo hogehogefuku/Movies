@@ -15,6 +15,9 @@ spring:
     enabled: false
   jackson:
     time-zone: Asia/Tokyo
+  mvc:
+    async:
+      request-timeout: -1
 
 server:
   port: ${SERVER_PORT:8080}
@@ -37,6 +40,9 @@ management:
 app:
   media:
     chunk-size-bytes: ${MEDIA_CHUNK_SIZE_BYTES:2097152}
+    ffmpeg-path: ${MEDIA_FFMPEG_PATH:ffmpeg}
+    ffmpeg-preset: ${MEDIA_FFMPEG_PRESET:ultrafast}
+    ffmpeg-crf: ${MEDIA_FFMPEG_CRF:23}
     path-mappings:
       - unc-prefix: "\\\\192.168.1.50\\Vol1"
         local-dir: ${MEDIA_VOL1_DIR:/media/vol1}

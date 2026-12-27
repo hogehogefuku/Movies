@@ -97,6 +97,19 @@ public class GlobalExceptionHandler {
         return toProblemResponse(HttpStatus.UNSUPPORTED_MEDIA_TYPE, problem);
     }
 
+    @ExceptionHandler(TranscoderUnavailableException.class)
+    public ResponseEntity<ProblemDetail> handleTranscoderUnavailable(
+            TranscoderUnavailableException ex, HttpServletRequest request) {
+        ProblemDetail problem =
+                problemDetailFactory.create(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "urn:problem-type:transcoder-unavailable",
+                        "TRANSCODER_UNAVAILABLE",
+                        ex.getMessage(),
+                        request.getRequestURI());
+        return toProblemResponse(HttpStatus.SERVICE_UNAVAILABLE, problem);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ProblemDetail> handleMethodArgumentNotValid(
             MethodArgumentNotValidException ex, HttpServletRequest request) {

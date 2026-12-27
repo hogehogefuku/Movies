@@ -33,6 +33,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 @RestController
@@ -106,6 +107,19 @@ public class MovieController {
                 .contentType(result.contentType())
                 .header(HttpHeaders.ACCEPT_RANGES, "bytes")
                 .body(result.region());
+    }
+
+    @GetMapping("/{id}/transcode")
+    @Operation(summary = "動画リアルタイム変換ストリーミング配信（.wmv / .avi 等・FFmpeg fMP4）")
+    public ResponseEntity<StreamingResponseBody> transcode(
+            @PathVariable("id") @Min(1) Long id,
+            @RequestParam(name = "start", defaultValue = "0") @Min(0) long startSeconds) {
+        MovieStreamService.TranscodeResult result =
+                movieStreamService.prepareTranscode(id, startSeconds);
+        return ResponseEntity.ok()
+                .contentType(result.contentType())
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(result.body());
     }
 
     @GetMapping("/uid/{uid}")

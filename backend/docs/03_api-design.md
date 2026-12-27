@@ -17,6 +17,7 @@
 | `GET` | `/api/v1/movies` | 動画一覧・複合検索（`movieinfo` LEFT JOIN `movie_stats`） | `200 OK` |
 | `GET` | `/api/v1/movies/{id}` | 動画詳細取得（主キー `id` 指定） | `200 OK` |
 | `GET` | `/api/v1/movies/{id}/stream` | 動画ストリーミング配信（`.mp4` / `.m4v`・HTTP `Range` シーク対応） | `206 Partial Content` |
+| `GET` | `/api/v1/movies/{id}/transcode` | 動画リアルタイム変換ストリーミング配信（`.wmv` / `.avi` 等・FFmpeg fMP4、`?start=<秒>` シーク対応） | `200 OK` |
 | `GET` | `/api/v1/movies/uid/{uid}` | 動画詳細取得（一意キー `uid` 指定） | `200 OK` |
 | `POST` | `/api/v1/movies` | 動画新規登録（`movieinfo` 作成） | `201 Created` |
 | `PUT` | `/api/v1/movies/{id}` | 動画情報更新（`movieinfo` 更新） | `200 OK` |
@@ -189,7 +190,8 @@
 | `404 Not Found` | `RESOURCE_NOT_FOUND` | 指定された `id` / `uid` の動画が存在しない |
 | `405 Method Not Allowed` | `METHOD_NOT_ALLOWED` | 未対応の HTTP メソッド |
 | `409 Conflict` | `CONFLICT` | 既に存在する `uid` での新規登録 |
-| `415 Unsupported Media Type` | `UNSUPPORTED_MEDIA_FORMAT` | `.mp4` / `.m4v` 以外（`.wmv` / `.avi` 等）へのストリーミング要求 |
+| `415 Unsupported Media Type` | `UNSUPPORTED_MEDIA_FORMAT` | 対応外拡張子へのストリーミング／変換要求 |
+| `503 Service Unavailable` | `TRANSCODER_UNAVAILABLE` | FFmpeg 未導入または起動失敗時 |
 | `500 Internal Server Error` | `INTERNAL_SERVER_ERROR` | 想定外のサーバーエラー（内部詳細非露出） |
 
 ### エラー例（`409 CONFLICT`）

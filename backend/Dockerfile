@@ -19,7 +19,10 @@ FROM eclipse-temurin:21-jre-jammy
 ENV TZ=Asia/Tokyo \
     JAVA_OPTS="-XX:MaxRAMPercentage=75.0"
 
-RUN groupadd --system appuser \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system appuser \
     && useradd --system --gid appuser --create-home appuser
 
 WORKDIR /app

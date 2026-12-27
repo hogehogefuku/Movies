@@ -6,9 +6,12 @@ import {
   ChevronRight,
   Copy,
   ExternalLink,
+  FastForward,
   ImageOff,
+  Loader2,
   Pencil,
   Play,
+  Rewind,
   Star,
   X,
 } from 'lucide-react';
@@ -16,9 +19,11 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Movie, MovieStatsRequest } from '../types/movie';
 import {
   buildMovieStreamUrl,
+  buildMovieTranscodeUrl,
   buildThumbnailUrl,
   formatDuration,
   isBrowserStreamablePath,
+  isTranscodeStreamablePath,
 } from '../utils/format';
 
 interface MovieDetailViewProps {
@@ -62,13 +67,25 @@ export function MovieDetailView({
   const [keywords, setKeywords] = useState<string>(movie.keywords ?? '');
   const [imageStatus, setImageStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
   const [copiedPath, setCopiedPath] = useState(false);
-  const [streamMode, setStreamMode] = useState<'closed' | 'playing' | 'unsupported' | 'error'>(
-    'closed',
-  );
+  const [streamMode, setStreamMode] = useState<
+    'closed' | 'direct' | 'transcode' | 'unsupported' | 'error'
+  >('closed');
+  const [transcodeStartSec, setTranscodeStartSec] = useState(0);
+  const [transcodeElapsedSec, setTranscodeElapsedSec] = useState(0);
+  const [transcodeLoading, setTranscodeLoading] = useState(false);
+  const [draggingSeekSec, setDraggingSeekSec] = useState<number | null>(null);
   const countedInViewRef = useRef(false);
 
   const thumbnailUrl = buildThumbnailUrl(movie.uid);
   const streamUrl = buildMovieStreamUrl(movie.id);
+  const transcodeUrl = buildMovieTranscodeUrl(movie.id, transcodeStartSec);
+  const totalDurationSec = movie.duration && movie.duration > 0 ? movie.duration : 0;
+  const currentTranscodeSec =
+    draggingSeekSec !== null
+      ? draggingSeekSec
+      : totalDurationSec > 0
+        ? Math.min(totalDurationSec, Math.floor(transcodeStartSec + transcodeElapsedSec))
+        : Math.floor(transcodeStartSec + transcodeElapsedSec);
   const isBusy = busyUid === movie.uid;
   const starCount = 5;
 
@@ -78,6 +95,10 @@ export function MovieDetailView({
     setImageStatus('loading');
     setCopiedPath(false);
     setStreamMode('closed');
+    setTranscodeStartSec(0);
+    setTranscodeElapsedSec(0);
+    setTranscodeLoading(false);
+    setDraggingSeekSec(null);
     countedInViewRef.current = false;
     window.scrollTo({ top: 0, behavior: 'instant' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -96,18 +117,37 @@ export function MovieDetailView({
     void onPlayVlc(movie, shouldIncrement);
   };
 
+  const startTranscodeAt = (targetSeconds: number) => {
+    const clamped =
+      totalDurationSec > 0
+        ? Math.max(0, Math.min(totalDurationSec - 1, Math.floor(targetSeconds)))
+        : Math.max(0, Math.floor(targetSeconds));
+    setTranscodeStartSec(clamped);
+    setTranscodeElapsedSec(0);
+    setDraggingSeekSec(null);
+    setTranscodeLoading(true);
+    setStreamMode('transcode');
+  };
+
   const handleStreamPlayClick = () => {
     if (!movie.path) {
       return;
     }
-    if (!isBrowserStreamablePath(movie.path)) {
-      setStreamMode('unsupported');
+    if (isBrowserStreamablePath(movie.path)) {
+      setStreamMode('direct');
+      if (consumeOnceInView()) {
+        void onRecordStreamAccess(movie);
+      }
       return;
     }
-    setStreamMode('playing');
-    if (consumeOnceInView()) {
-      void onRecordStreamAccess(movie);
+    if (isTranscodeStreamablePath(movie.path)) {
+      startTranscodeAt(0);
+      if (consumeOnceInView()) {
+        void onRecordStreamAccess(movie);
+      }
+      return;
     }
+    setStreamMode('unsupported');
   };
 
   useEffect(() => {
@@ -189,7 +229,7 @@ export function MovieDetailView({
               onClick={handleStreamPlayClick}
               title={
                 movie.path
-                  ? 'ブラウザ内でストリーミング再生（.mp4 / .m4v 対応）'
+                  ? 'ブラウザ内でストリーミング再生（.mp4 / .m4v 直接配信・.wmv / .avi 等は FFmpeg 変換再生）'
                   : '動画パス未設定'
               }
               className="inline-flex items-center gap-1.5 rounded-md bg-slate-600 px-4 py-2 text-xs font-semibold tracking-wide text-white shadow-xs transition hover:bg-slate-700 disabled:opacity-50"
@@ -362,8 +402,20 @@ export function MovieDetailView({
         {/* Inline HTML5 Video Streaming Player */}
         {streamMode !== 'closed' && (
           <div className="mt-6 overflow-hidden rounded-xl border border-slate-800 bg-slate-950 shadow-md">
-            <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2 text-xs text-slate-300">
-              <span className="font-medium">ストリーミング再生</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-2 text-xs text-slate-300">
+              <div className="flex items-center gap-2">
+                <span className="font-medium">
+                  {streamMode === 'transcode'
+                    ? 'リアルタイム変換ストリーミング（FFmpeg）'
+                    : 'ストリーミング再生'}
+                </span>
+                {streamMode === 'transcode' && transcodeLoading && (
+                  <span className="inline-flex items-center gap-1 rounded bg-amber-500/20 px-2 py-0.5 text-[11px] text-amber-300">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    変換バッファ中...
+                  </span>
+                )}
+              </div>
               <div className="flex items-center gap-2">
                 {movie.path && (
                   <button
@@ -386,7 +438,7 @@ export function MovieDetailView({
               </div>
             </div>
 
-            {streamMode === 'playing' && (
+            {streamMode === 'direct' && (
               <video
                 key={streamUrl}
                 src={streamUrl}
@@ -398,14 +450,83 @@ export function MovieDetailView({
               />
             )}
 
+            {streamMode === 'transcode' && (
+              <div>
+                <video
+                  key={transcodeUrl}
+                  src={transcodeUrl}
+                  controls
+                  autoPlay
+                  playsInline
+                  onCanPlay={() => setTranscodeLoading(false)}
+                  onTimeUpdate={(e) => setTranscodeElapsedSec(e.currentTarget.currentTime)}
+                  onError={() => {
+                    setTranscodeLoading(false);
+                    setStreamMode('error');
+                  }}
+                  className="max-h-[75vh] w-full bg-black"
+                />
+
+                {totalDurationSec > 0 && (
+                  <div className="space-y-2 border-t border-slate-800 bg-slate-900/90 px-4 py-3 text-xs text-slate-200">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono text-slate-300">
+                        シーク位置: <strong className="text-white">{formatDuration(currentTranscodeSec)}</strong>{' '}
+                        / {formatDuration(totalDurationSec)}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => startTranscodeAt(currentTranscodeSec - 30)}
+                          className="inline-flex items-center gap-1 rounded bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
+                        >
+                          <Rewind className="h-3 w-3" />
+                          -30秒
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startTranscodeAt(currentTranscodeSec + 30)}
+                          className="inline-flex items-center gap-1 rounded bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
+                        >
+                          +30秒
+                          <FastForward className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startTranscodeAt(currentTranscodeSec + 300)}
+                          className="inline-flex items-center gap-1 rounded bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
+                        >
+                          +5分
+                        </button>
+                      </div>
+                    </div>
+
+                    <input
+                      type="range"
+                      min={0}
+                      max={Math.max(1, totalDurationSec - 1)}
+                      step={5}
+                      value={Math.min(currentTranscodeSec, Math.max(1, totalDurationSec - 1))}
+                      onChange={(e) => setDraggingSeekSec(Number(e.target.value))}
+                      onMouseUp={(e) => startTranscodeAt(Number(e.currentTarget.value))}
+                      onTouchEnd={(e) => startTranscodeAt(Number(e.currentTarget.value))}
+                      onKeyUp={(e) => startTranscodeAt(Number(e.currentTarget.value))}
+                      aria-label="変換再生シークバー"
+                      className="h-1.5 w-full cursor-pointer accent-indigo-500"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
             {streamMode === 'unsupported' && (
               <div className="flex flex-col items-center gap-3 px-6 py-10 text-center text-slate-300">
                 <AlertTriangle className="h-8 w-8 text-amber-400" />
                 <p className="text-sm font-medium text-white">
-                  この動画形式（.wmv / .avi 等）はブラウザ直接ストリーミングに対応していません
+                  この動画形式はブラウザストリーミングに対応していません
                 </p>
                 <p className="text-xs text-slate-400">
-                  .mp4 / .m4v のみブラウザ再生に対応しています。VLC で再生してください。
+                  ローカルの VLC で再生してください。
                 </p>
                 {movie.path && (
                   <button
@@ -427,19 +548,31 @@ export function MovieDetailView({
                   ストリーミング動画を読み込めませんでした
                 </p>
                 <p className="max-w-lg text-xs text-slate-400">
-                  バックエンドコンテナから共有フォルダ（Vol1 / Vol2）がマウントされているか確認するか、VLC
+                  共有フォルダ（Vol1 / Vol2）へのアクセスや FFmpeg の設定を確認するか、VLC
                   で再生してください。
                 </p>
-                {movie.path && (
-                  <button
-                    type="button"
-                    onClick={handleVlcLinkClick}
-                    className="mt-1 inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-                  >
-                    <Play className="h-3.5 w-3.5 fill-current" />
-                    VLC で再生する
-                  </button>
-                )}
+                <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                  {movie.path && isBrowserStreamablePath(movie.path) && (
+                    <button
+                      type="button"
+                      onClick={() => startTranscodeAt(0)}
+                      className="inline-flex items-center gap-1.5 rounded-md bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700"
+                    >
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                      FFmpeg 変換で再試行
+                    </button>
+                  )}
+                  {movie.path && (
+                    <button
+                      type="button"
+                      onClick={handleVlcLinkClick}
+                      className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                    >
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                      VLC で再生する
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>

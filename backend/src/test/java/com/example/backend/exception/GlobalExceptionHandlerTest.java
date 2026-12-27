@@ -110,6 +110,18 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void handleTranscoderUnavailableReturns503() {
+        ResponseEntity<ProblemDetail> response =
+                handler.handleTranscoderUnavailable(
+                        new TranscoderUnavailableException("ffmpeg missing"), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getProperties())
+                .containsEntry("code", "TRANSCODER_UNAVAILABLE");
+    }
+
+    @Test
     void handleMethodArgumentNotValidMapsFieldErrorsIncludingNullDefaultMessage() throws Exception {
         BeanPropertyBindingResult bindingResult =
                 new BeanPropertyBindingResult(new Object(), "req");
