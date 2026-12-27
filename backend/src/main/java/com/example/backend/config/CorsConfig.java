@@ -18,8 +18,9 @@ public class CorsConfig {
     private static final List<String> ALLOWED_METHODS =
             List.of("GET", "POST", "PUT", "DELETE", "OPTIONS");
     private static final List<String> ALLOWED_HEADERS =
-            List.of("Authorization", "Content-Type", "Accept");
-    private static final List<String> EXPOSED_HEADERS = List.of("Location");
+            List.of("Authorization", "Content-Type", "Accept", "Range");
+    private static final List<String> EXPOSED_HEADERS =
+            List.of("Location", "Content-Range", "Accept-Ranges", "Content-Length");
     private static final long MAX_AGE_SECONDS = 3600L;
 
     @Bean

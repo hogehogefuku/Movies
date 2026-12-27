@@ -15,7 +15,7 @@
 | `com.example.backend.repository` | `MovieInfoRepository` | `JpaRepository<MovieInfo, Long>` + `MovieQueryRepository`、`findByUid` / `existsByUid` |
 | `com.example.backend.repository` | `MovieStatsRepository` | `JpaRepository<MovieStats, String>` |
 | `com.example.backend.dto` | `MovieResponse` / `MovieSearchCriteria` / `MovieCreateRequest` / `MovieUpdateRequest` / `MovieStatsRequest` / `PageResponse<T>` / `ValidationErrorDetail` | API 入出力・検索条件・ページング・エラー明細 record |
-| `com.example.backend.service` | `MovieService` | 複合検索・範囲矛盾検証・ソートホワイトリスト検証・CRUD・統計 UPSERT・アクセス回数 `+1`・`@Transactional` 境界 |
+| `com.example.backend.service` | `MovieService` / `MovieStreamService` | 複合検索・CRUD・統計更新・`@Transactional` 境界／UNC→ローカルパス解決・`.mp4`/`.m4v` HTTP `Range` ストリーミング配信 |
 | `com.example.backend.controller` | `MovieController` | `/api/v1/movies` 全 8 エンドポイント・引数バリデーション |
 | `com.example.backend.exception` | `ResourceNotFoundException` / `InvalidSortException` / `InvalidRangeException` / `ConflictException` / `ProblemDetailFactory` / `GlobalExceptionHandler` | RFC 7807 `ProblemDetail` 統一エラーハンドリング（`500` 詳細非露出） |
 
@@ -104,6 +104,7 @@ sequenceDiagram
 | `InvalidSortException` | `400 Bad Request` | `urn:problem-type:invalid-sort` | `INVALID_SORT` | ソート指定不正 |
 | `InvalidRangeException` | `400 Bad Request` | `urn:problem-type:invalid-range` | `INVALID_RANGE` | 検索範囲の大小矛盾 |
 | `ConflictException` | `409 Conflict` | `urn:problem-type:conflict` | `CONFLICT` | `uid` 重複登録 |
+| `UnsupportedMediaFormatException` | `415 Unsupported Media Type` | `urn:problem-type:unsupported-media-format` | `UNSUPPORTED_MEDIA_FORMAT` | `.mp4` / `.m4v` 以外のストリーミング要求 |
 | `MethodArgumentNotValidException` / `HandlerMethodValidationException` | `400 Bad Request` | `urn:problem-type:validation-error` | `VALIDATION_ERROR` | `errors[]` に項目名・メッセージを返却 |
 | `HttpMessageNotReadableException` / `MethodArgumentTypeMismatchException` | `400 Bad Request` | `urn:problem-type:malformed-request` | `MALFORMED_REQUEST` | JSON / 日付 / 型不正 |
 | `ProblemDetailCorsProcessor.rejectRequest` | `403 Forbidden` | `urn:problem-type:forbidden` | `FORBIDDEN` | 未許可 CORS オリジン |

@@ -98,6 +98,18 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void handleUnsupportedMediaFormatReturns415() {
+        ResponseEntity<ProblemDetail> response =
+                handler.handleUnsupportedMediaFormat(
+                        new UnsupportedMediaFormatException("wmv unsupported"), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getProperties())
+                .containsEntry("code", "UNSUPPORTED_MEDIA_FORMAT");
+    }
+
+    @Test
     void handleMethodArgumentNotValidMapsFieldErrorsIncludingNullDefaultMessage() throws Exception {
         BeanPropertyBindingResult bindingResult =
                 new BeanPropertyBindingResult(new Object(), "req");

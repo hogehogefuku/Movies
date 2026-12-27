@@ -1,17 +1,25 @@
 import {
+  AlertTriangle,
   ArrowLeft,
   Check,
   ChevronLeft,
   ChevronRight,
   Copy,
+  ExternalLink,
   ImageOff,
   Pencil,
   Play,
   Star,
+  X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Movie, MovieStatsRequest } from '../types/movie';
-import { buildThumbnailUrl, formatDuration } from '../utils/format';
+import {
+  buildMovieStreamUrl,
+  buildThumbnailUrl,
+  formatDuration,
+  isBrowserStreamablePath,
+} from '../utils/format';
 
 interface MovieDetailViewProps {
   movie: Movie;
@@ -24,7 +32,8 @@ interface MovieDetailViewProps {
   onNext: () => void;
   onUpdateFavoriteInline: (movie: Movie, nextFavoriteLevel: number) => Promise<void>;
   onSaveStatsInline: (uid: string, payload: MovieStatsRequest) => Promise<void>;
-  onPlayVideo: (movie: Movie, shouldIncrement: boolean) => Promise<void>;
+  onPlayVlc: (movie: Movie, shouldIncrement: boolean) => Promise<void>;
+  onRecordStreamAccess: (movie: Movie) => Promise<void>;
   onEditMovie: (movie: Movie) => void;
 }
 
@@ -46,34 +55,59 @@ export function MovieDetailView({
   onNext,
   onUpdateFavoriteInline,
   onSaveStatsInline,
-  onPlayVideo,
+  onPlayVlc,
+  onRecordStreamAccess,
   onEditMovie,
 }: MovieDetailViewProps) {
   const [keywords, setKeywords] = useState<string>(movie.keywords ?? '');
   const [imageStatus, setImageStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
   const [copiedPath, setCopiedPath] = useState(false);
+  const [streamMode, setStreamMode] = useState<'closed' | 'playing' | 'unsupported' | 'error'>(
+    'closed',
+  );
   const countedInViewRef = useRef(false);
 
   const thumbnailUrl = buildThumbnailUrl(movie.uid);
+  const streamUrl = buildMovieStreamUrl(movie.id);
   const isBusy = busyUid === movie.uid;
   const starCount = 5;
 
-  // Reset local form/image/count state only when switching to another movie
+  // Reset local form/image/stream/count state only when switching to another movie
   useEffect(() => {
     setKeywords(movie.keywords ?? '');
     setImageStatus('loading');
     setCopiedPath(false);
+    setStreamMode('closed');
     countedInViewRef.current = false;
     window.scrollTo({ top: 0, behavior: 'instant' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [movie.id, movie.uid]);
 
-  const handlePlayClick = () => {
-    const shouldIncrement = !countedInViewRef.current;
-    if (shouldIncrement) {
-      countedInViewRef.current = true;
+  const consumeOnceInView = (): boolean => {
+    if (countedInViewRef.current) {
+      return false;
     }
-    void onPlayVideo(movie, shouldIncrement);
+    countedInViewRef.current = true;
+    return true;
+  };
+
+  const handleVlcLinkClick = () => {
+    const shouldIncrement = consumeOnceInView();
+    void onPlayVlc(movie, shouldIncrement);
+  };
+
+  const handleStreamPlayClick = () => {
+    if (!movie.path) {
+      return;
+    }
+    if (!isBrowserStreamablePath(movie.path)) {
+      setStreamMode('unsupported');
+      return;
+    }
+    setStreamMode('playing');
+    if (consumeOnceInView()) {
+      void onRecordStreamAccess(movie);
+    }
   };
 
   useEffect(() => {
@@ -87,7 +121,11 @@ export function MovieDetailView({
         return;
       }
       if (e.key === 'Escape') {
-        onBack();
+        if (streamMode !== 'closed') {
+          setStreamMode('closed');
+        } else {
+          onBack();
+        }
       } else if (e.key === 'ArrowLeft' && hasPrev) {
         onPrev();
       } else if (e.key === 'ArrowRight' && hasNext) {
@@ -96,7 +134,7 @@ export function MovieDetailView({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [hasNext, hasPrev, onBack, onNext, onPrev]);
+  }, [hasNext, hasPrev, onBack, onNext, onPrev, streamMode]);
 
   const handleStarClick = (level: number) => {
     const nextLevel = movie.favoriteLevel === level ? 0 : level;
@@ -148,8 +186,12 @@ export function MovieDetailView({
             <button
               type="button"
               disabled={isBusy || !movie.path}
-              onClick={handlePlayClick}
-              title={movie.path ? 'VLC で再生（初回のみアクセス回数 +1）' : '動画パス未設定'}
+              onClick={handleStreamPlayClick}
+              title={
+                movie.path
+                  ? 'ブラウザ内でストリーミング再生（.mp4 / .m4v 対応）'
+                  : '動画パス未設定'
+              }
               className="inline-flex items-center gap-1.5 rounded-md bg-slate-600 px-4 py-2 text-xs font-semibold tracking-wide text-white shadow-xs transition hover:bg-slate-700 disabled:opacity-50"
             >
               <Play className="h-3.5 w-3.5 fill-current" />
@@ -212,7 +254,7 @@ export function MovieDetailView({
                 <button
                   type="button"
                   disabled={isBusy}
-                  onClick={handlePlayClick}
+                  onClick={handleVlcLinkClick}
                   title="クリックして VLC で再生（初回のみアクセス回数 +1）"
                   className="text-left text-xs break-all text-blue-700 underline decoration-blue-400/70 underline-offset-2 hover:text-blue-900 disabled:opacity-50"
                 >
@@ -316,6 +358,92 @@ export function MovieDetailView({
             </div>
           </div>
         </form>
+
+        {/* Inline HTML5 Video Streaming Player */}
+        {streamMode !== 'closed' && (
+          <div className="mt-6 overflow-hidden rounded-xl border border-slate-800 bg-slate-950 shadow-md">
+            <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2 text-xs text-slate-300">
+              <span className="font-medium">ストリーミング再生</span>
+              <div className="flex items-center gap-2">
+                {movie.path && (
+                  <button
+                    type="button"
+                    onClick={handleVlcLinkClick}
+                    className="inline-flex items-center gap-1 rounded-md bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    VLC で再生
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setStreamMode('closed')}
+                  title="プレイヤーを閉じる"
+                  className="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {streamMode === 'playing' && (
+              <video
+                key={streamUrl}
+                src={streamUrl}
+                controls
+                autoPlay
+                playsInline
+                onError={() => setStreamMode('error')}
+                className="max-h-[75vh] w-full bg-black"
+              />
+            )}
+
+            {streamMode === 'unsupported' && (
+              <div className="flex flex-col items-center gap-3 px-6 py-10 text-center text-slate-300">
+                <AlertTriangle className="h-8 w-8 text-amber-400" />
+                <p className="text-sm font-medium text-white">
+                  この動画形式（.wmv / .avi 等）はブラウザ直接ストリーミングに対応していません
+                </p>
+                <p className="text-xs text-slate-400">
+                  .mp4 / .m4v のみブラウザ再生に対応しています。VLC で再生してください。
+                </p>
+                {movie.path && (
+                  <button
+                    type="button"
+                    onClick={handleVlcLinkClick}
+                    className="mt-1 inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                  >
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                    VLC で再生する
+                  </button>
+                )}
+              </div>
+            )}
+
+            {streamMode === 'error' && (
+              <div className="flex flex-col items-center gap-3 px-6 py-10 text-center text-slate-300">
+                <AlertTriangle className="h-8 w-8 text-rose-400" />
+                <p className="text-sm font-medium text-white">
+                  ストリーミング動画を読み込めませんでした
+                </p>
+                <p className="max-w-lg text-xs text-slate-400">
+                  バックエンドコンテナから共有フォルダ（Vol1 / Vol2）がマウントされているか確認するか、VLC
+                  で再生してください。
+                </p>
+                {movie.path && (
+                  <button
+                    type="button"
+                    onClick={handleVlcLinkClick}
+                    className="mt-1 inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                  >
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                    VLC で再生する
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Full-width Thumbnail Sheet below metadata */}
         <div className="mt-6">

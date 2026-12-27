@@ -1,5 +1,10 @@
 import type { MovieSearchParams } from '../types/movie';
 
+const DEFAULT_API_BASE = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080').replace(
+  /\/+$/,
+  '',
+);
+
 const DEFAULT_THUMBNAIL_BASE = (
   import.meta.env.VITE_THUMBNAIL_BASE_URL ?? 'http://192.168.1.100/thumbnails'
 ).replace(/\/+$/, '');
@@ -11,6 +16,19 @@ const DEFAULT_VIDEO_PROTOCOL = (import.meta.env.VITE_VIDEO_PROTOCOL ?? 'vlc')
 export function buildThumbnailUrl(uid: string, baseUrl: string = DEFAULT_THUMBNAIL_BASE): string {
   const normalizedBase = baseUrl.replace(/\/+$/, '');
   return `${normalizedBase}/${encodeURIComponent(uid)}.jpg`;
+}
+
+export function buildMovieStreamUrl(movieId: number, baseUrl: string = DEFAULT_API_BASE): string {
+  const normalizedBase = baseUrl.replace(/\/+$/, '');
+  return `${normalizedBase}/api/v1/movies/${movieId}/stream`;
+}
+
+export function isBrowserStreamablePath(filePath: string | null | undefined): boolean {
+  if (!filePath) {
+    return false;
+  }
+  const lower = filePath.trim().toLowerCase();
+  return lower.endsWith('.mp4') || lower.endsWith('.m4v');
 }
 
 export function buildVlcLaunchUrl(

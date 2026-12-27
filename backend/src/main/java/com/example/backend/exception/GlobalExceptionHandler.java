@@ -84,6 +84,19 @@ public class GlobalExceptionHandler {
         return toProblemResponse(HttpStatus.CONFLICT, problem);
     }
 
+    @ExceptionHandler(UnsupportedMediaFormatException.class)
+    public ResponseEntity<ProblemDetail> handleUnsupportedMediaFormat(
+            UnsupportedMediaFormatException ex, HttpServletRequest request) {
+        ProblemDetail problem =
+                problemDetailFactory.create(
+                        HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                        "urn:problem-type:unsupported-media-format",
+                        "UNSUPPORTED_MEDIA_FORMAT",
+                        ex.getMessage(),
+                        request.getRequestURI());
+        return toProblemResponse(HttpStatus.UNSUPPORTED_MEDIA_TYPE, problem);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ProblemDetail> handleMethodArgumentNotValid(
             MethodArgumentNotValidException ex, HttpServletRequest request) {

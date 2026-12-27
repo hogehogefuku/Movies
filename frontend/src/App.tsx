@@ -212,6 +212,18 @@ export default function App() {
     }
   };
 
+  const handleRecordStreamAccess = async (movie: Movie) => {
+    setBusyUid(movie.uid);
+    try {
+      const updated = await movieApi.incrementAccess(movie.uid);
+      replaceMovieInCache(updated);
+    } catch (err) {
+      showToast('error', err instanceof ApiError ? err.message : 'アクセス回数の更新に失敗しました。');
+    } finally {
+      setBusyUid(null);
+    }
+  };
+
   const handleUpdateFavoriteInline = async (movie: Movie, nextFavoriteLevel: number) => {
     setModalSaving(true);
     try {
@@ -373,7 +385,8 @@ export default function App() {
             }}
             onUpdateFavoriteInline={handleUpdateFavoriteInline}
             onSaveStatsInline={handleSaveStatsInline}
-            onPlayVideo={handlePlayVideo}
+            onPlayVlc={handlePlayVideo}
+            onRecordStreamAccess={handleRecordStreamAccess}
             onEditMovie={(movie) => {
               setModalError(null);
               setModalFieldErrors([]);

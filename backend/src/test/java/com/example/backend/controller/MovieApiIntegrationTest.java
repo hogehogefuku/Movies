@@ -14,8 +14,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.backend.repository.MovieInfoRepository;
 import com.example.backend.repository.MovieStatsRepository;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -40,12 +44,16 @@ class MovieApiIntegrationTest {
 
     @Container static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
 
+    @TempDir static Path mediaTempDir;
+
     @DynamicPropertySource
     static void registerDataSourceProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
+        registry.add("app.media.path-mappings[0].unc-prefix", () -> "\\\\192.168.1.50\\Vol2");
+        registry.add("app.media.path-mappings[0].local-dir", () -> mediaTempDir.toString());
     }
 
     @Autowired private MockMvc mockMvc;
@@ -306,5 +314,54 @@ class MovieApiIntegrationTest {
 
         JsonNode body = jsonMapper.readTree(rejected.getResponse().getContentAsString());
         assertThat(body.get("code").asString()).isEqualTo("FORBIDDEN");
+    }
+
+    @Test
+    void streamEndpointSupportsRangePartialContentAndRejectsWmv() throws Exception {
+        Path mp4 = mediaTempDir.resolve("sample.mp4");
+        Files.write(mp4, "0123456789abcdefghij".getBytes(StandardCharsets.UTF_8));
+
+        MvcResult createdMp4 =
+                mockMvc.perform(
+                                post("/api/v1/movies")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"uid\":\"stream-mp4\",\"title\":\"Stream"
+                                                    + " MP4\",\"path\":\"\\\\\\\\192.168.1.50\\\\Vol2\\\\sample.mp4\"}"))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        long mp4Id =
+                jsonMapper
+                        .readTree(createdMp4.getResponse().getContentAsString())
+                        .get("id")
+                        .asLong();
+
+        mockMvc.perform(
+                        get("/api/v1/movies/{id}/stream", mp4Id)
+                                .header(HttpHeaders.RANGE, "bytes=0-9"))
+                .andExpect(status().isPartialContent())
+                .andExpect(header().string(HttpHeaders.ACCEPT_RANGES, "bytes"))
+                .andExpect(content().contentType("video/mp4"))
+                .andExpect(content().bytes("0123456789".getBytes(StandardCharsets.UTF_8)));
+
+        MvcResult createdWmv =
+                mockMvc.perform(
+                                post("/api/v1/movies")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"uid\":\"stream-wmv\",\"title\":\"Stream"
+                                                    + " WMV\",\"path\":\"\\\\\\\\192.168.1.50\\\\Vol2\\\\clip.wmv\"}"))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        long wmvId =
+                jsonMapper
+                        .readTree(createdWmv.getResponse().getContentAsString())
+                        .get("id")
+                        .asLong();
+
+        mockMvc.perform(get("/api/v1/movies/{id}/stream", wmvId))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("UNSUPPORTED_MEDIA_FORMAT"));
     }
 }

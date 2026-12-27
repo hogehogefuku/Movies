@@ -1,0 +1,22 @@
+# NAS 共有フォルダ（\\192.168.1.50\Vol1, Vol2）を backend-api へ読み取り専用マウントするオーバーライド設定
+# 起動例:
+#   docker compose -f docker-compose.yml -f docker-compose.media.yml up -d api
+services:
+  api:
+    volumes:
+      - media_vol1:/media/vol1:ro
+      - media_vol2:/media/vol2:ro
+
+volumes:
+  media_vol1:
+    driver: local
+    driver_opts:
+      type: cifs
+      device: "//${NAS_HOST:-192.168.1.50}/${NAS_VOL1_SHARE:-Vol1}"
+      o: "${NAS_CIFS_OPTIONS:-guest,ro,vers=3.0,iocharset=utf8}"
+  media_vol2:
+    driver: local
+    driver_opts:
+      type: cifs
+      device: "//${NAS_HOST:-192.168.1.50}/${NAS_VOL2_SHARE:-Vol2}"
+      o: "${NAS_CIFS_OPTIONS:-guest,ro,vers=3.0,iocharset=utf8}"

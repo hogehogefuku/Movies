@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildMovieSearchQuery,
+  buildMovieStreamUrl,
   buildThumbnailUrl,
   buildVlcLaunchUrl,
   formatDuration,
   getVisiblePages,
+  isBrowserStreamablePath,
   splitKeywords,
 } from './format';
 
@@ -32,6 +34,19 @@ describe('buildVlcLaunchUrl', () => {
     expect(decodeURIComponent(url.replace(/^[a-zA-Z]+:/, ''))).toBe(
       'C:\\movies\\demo.mp4 --start-time=125',
     );
+  });
+});
+
+describe('stream helpers', () => {
+  it('builds stream URL and checks mp4/m4v browser streamability', () => {
+    expect(buildMovieStreamUrl(42, 'http://localhost:8080/')).toBe(
+      'http://localhost:8080/api/v1/movies/42/stream',
+    );
+    expect(isBrowserStreamablePath('\\\\192.168.1.50\\Vol2\\a.mp4')).toBe(true);
+    expect(isBrowserStreamablePath('\\\\192.168.1.50\\Vol2\\a.M4V')).toBe(true);
+    expect(isBrowserStreamablePath('\\\\192.168.1.50\\Vol2\\a.wmv')).toBe(false);
+    expect(isBrowserStreamablePath('\\\\192.168.1.50\\Vol2\\a.avi')).toBe(false);
+    expect(isBrowserStreamablePath(null)).toBe(false);
   });
 });
 

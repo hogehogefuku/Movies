@@ -33,3 +33,12 @@ management:
     health:
       probes:
         enabled: true
+
+app:
+  media:
+    chunk-size-bytes: ${MEDIA_CHUNK_SIZE_BYTES:2097152}
+    path-mappings:
+      - unc-prefix: "\\\\192.168.1.50\\Vol1"
+        local-dir: ${MEDIA_VOL1_DIR:/media/vol1}
+      - unc-prefix: "\\\\192.168.1.50\\Vol2"
+        local-dir: ${MEDIA_VOL2_DIR:/media/vol2}
