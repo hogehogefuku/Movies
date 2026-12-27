@@ -45,7 +45,7 @@ export default function App() {
   const [filters, setFilters] = useState<FilterFormState>(INITIAL_FILTER_STATE);
   const deferredFilters = useDeferredValue(filters);
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState(25);
   const [sortField, setSortField] = useState<SortField>('id');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
 
@@ -317,7 +317,7 @@ export default function App() {
     <div className="min-h-screen bg-slate-50">
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <button
             type="button"
             onClick={() => setSelectedMovieId(null)}
@@ -393,7 +393,7 @@ export default function App() {
       </header>
 
       {/* Main */}
-      <main className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-6 sm:px-6">
         {selectedMovie ? (
           <MovieDetailView
             movie={selectedMovie}
@@ -485,13 +485,7 @@ export default function App() {
                         setModalError(null);
                         setStatsTarget(movie);
                       }}
-                      onEditMovie={(movie) => {
-                        setModalError(null);
-                        setModalFieldErrors([]);
-                        setFormModalState({ open: true, movie });
-                      }}
-                      onDeleteMovie={setDeleteTarget}
-                      onIncrementAccess={handleIncrementAccess}
+                      onPlayVideo={(movie) => void handlePlayVideo(movie, true)}
                     />
                   )}
                 </div>
