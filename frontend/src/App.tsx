@@ -107,7 +107,7 @@ export default function App() {
   // Load search preset chips from public/search-presets.json
   useEffect(() => {
     let active = true;
-    fetch('/search-presets.json')
+    fetch(`${import.meta.env.BASE_URL}search-presets.json`)
       .then((res) => (res.ok ? (res.json() as Promise<SearchPreset[]>) : []))
       .then((items) => {
         if (active && Array.isArray(items)) {

@@ -1,0 +1,26 @@
+# ==============================================================================
+# Movies Manager バックエンド 本番設定ファイル（192.168.1.100 用）
+# このファイルを application-prod.yml にリネームし、DB パスワード等を設定してください。
+# ※ application-prod.yml はサーバー上の backend-api.jar と同じフォルダに置きます（Git 管理外）。
+# ==============================================================================
+
+server:
+  port: 8081
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/Movies
+    username: postgres
+    password: <PostgreSQLのパスワードに変更してください>
+
+app:
+  cors:
+    allowed-origins: http://192.168.1.100
+  media:
+    # Windows ネイティブ実行のため、NAS の UNC パスをそのまま指定できます
+    # （ネットワークドライブ Y:\ / X:\ を使う場合は local-dir を "Y:\\" / "X:\\" にしても動作します）
+    path-mappings:
+      - unc-prefix: "\\\\192.168.1.50\\Vol1"
+        local-dir: "\\\\192.168.1.50\\Vol1"
+      - unc-prefix: "\\\\192.168.1.50\\Vol2"
+        local-dir: "\\\\192.168.1.50\\Vol2"
