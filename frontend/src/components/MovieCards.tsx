@@ -1,7 +1,19 @@
 import { ImageOff, Play, Star } from 'lucide-react';
 import { useState } from 'react';
 import type { Movie } from '../types/movie';
-import { buildThumbnailUrl, formatDuration } from '../utils/format';
+import {
+  buildThumbnailUrl,
+  formatDuration,
+  getAccessTier,
+  type AccessTier,
+} from '../utils/format';
+
+const CARD_TIER_CLASS: Record<AccessTier, string> = {
+  gold: 'border-amber-400 bg-gradient-to-br from-yellow-100 via-amber-100 to-yellow-200/90 hover:border-amber-500',
+  silver: 'border-slate-400 bg-gradient-to-br from-slate-100 via-slate-200 to-slate-300/85 hover:border-slate-500',
+  bronze: 'border-orange-300 bg-gradient-to-br from-[#f8e4d4] via-[#f2d3ba] to-[#e6bc9c] hover:border-orange-400',
+  none: 'border-slate-200 bg-white hover:border-slate-300',
+};
 
 interface MovieCardsProps {
   movies: Movie[];
@@ -29,11 +41,12 @@ function MovieCardItem({
   const [imgError, setImgError] = useState(false);
   const thumbnailUrl = buildThumbnailUrl(movie.uid);
   const starCount = 5;
+  const tier = getAccessTier(movie.accessCount);
 
   return (
     <div
       onClick={() => onSelectMovie(movie)}
-      className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
+      className={`group flex cursor-pointer flex-col overflow-hidden rounded-xl border shadow-xs transition hover:-translate-y-0.5 hover:shadow-md ${CARD_TIER_CLASS[tier]}`}
     >
       {/* Thumbnail crop preview */}
       <div className="relative aspect-[6/7] w-full overflow-hidden bg-slate-900">
@@ -80,7 +93,11 @@ function MovieCardItem({
                   <Star
                     key={idx}
                     className={`h-3.5 w-3.5 ${
-                      filled ? 'fill-amber-400 text-amber-400' : 'text-slate-300'
+                      filled
+                        ? 'fill-amber-400 text-amber-500'
+                        : tier === 'none'
+                          ? 'text-slate-300'
+                          : 'text-slate-400/80'
                     }`}
                   />
                 );

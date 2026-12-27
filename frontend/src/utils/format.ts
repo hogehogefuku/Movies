@@ -44,6 +44,22 @@ export function buildVlcLaunchUrl(
   return `${cleanProtocol}:${encodeURIComponent(rawArg)}`;
 }
 
+export type AccessTier = 'gold' | 'silver' | 'bronze' | 'none';
+
+export function getAccessTier(accessCount: number | null | undefined): AccessTier {
+  const count = accessCount ?? 0;
+  if (count > 50) {
+    return 'gold';
+  }
+  if (count > 30) {
+    return 'silver';
+  }
+  if (count > 15) {
+    return 'bronze';
+  }
+  return 'none';
+}
+
 export function formatDuration(seconds: number | null | undefined): string {
   if (seconds == null || Number.isNaN(seconds) || seconds < 0) {
     return '-';

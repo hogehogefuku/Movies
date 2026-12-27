@@ -7,7 +7,14 @@ import {
   Star,
 } from 'lucide-react';
 import type { Movie, SortDirection, SortField } from '../types/movie';
-import { formatDuration, splitKeywords } from '../utils/format';
+import { formatDuration, getAccessTier, splitKeywords, type AccessTier } from '../utils/format';
+
+const ROW_TIER_CLASS: Record<AccessTier, string> = {
+  gold: 'bg-[#fef0a8]/80 hover:bg-[#fde68a]/90',
+  silver: 'bg-slate-200/80 hover:bg-slate-300/75',
+  bronze: 'bg-[#f2d4bc]/80 hover:bg-[#eac1a1]/90',
+  none: 'bg-white hover:bg-indigo-50/50',
+};
 
 interface MovieTableProps {
   movies: Movie[];
@@ -126,17 +133,18 @@ export function MovieTable({
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-slate-100 bg-white">
+          <tbody className="divide-y divide-slate-200/70 bg-white">
             {movies.map((movie) => {
               const tags = splitKeywords(movie.keywords);
               const isBusy = busyUid === movie.uid;
+              const tier = getAccessTier(movie.accessCount);
               return (
                 <tr
                   key={movie.id}
                   onClick={() => onSelectMovie(movie)}
-                  className="cursor-pointer transition-colors hover:bg-indigo-50/50"
+                  className={`cursor-pointer transition-colors ${ROW_TIER_CLASS[tier]}`}
                 >
-                  <td className="px-4 py-3 font-mono text-xs text-slate-500">{movie.id}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-slate-600">{movie.id}</td>
 
                   <td className="px-4 py-3">
                     <div className="line-clamp-2 font-medium text-slate-900" title={movie.title}>
@@ -144,7 +152,7 @@ export function MovieTable({
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       <span
-                        className="font-mono text-[11px] text-slate-400"
+                        className="font-mono text-[11px] text-slate-500"
                         title={movie.path ?? undefined}
                       >
                         {movie.uid}
@@ -152,13 +160,15 @@ export function MovieTable({
                       {tags.slice(0, 4).map((tag) => (
                         <span
                           key={tag}
-                          className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600"
+                          className={`rounded-md px-1.5 py-0.5 text-[11px] text-slate-700 ${
+                            tier === 'none' ? 'bg-slate-100' : 'bg-white/75'
+                          }`}
                         >
                           #{tag}
                         </span>
                       ))}
                       {tags.length > 4 && (
-                        <span className="text-[11px] text-slate-400">+{tags.length - 4}</span>
+                        <span className="text-[11px] text-slate-500">+{tags.length - 4}</span>
                       )}
                     </div>
                   </td>
@@ -181,8 +191,10 @@ export function MovieTable({
                       title="お気に入り度・キーワードを編集"
                       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition ${
                         movie.favoriteLevel > 0
-                          ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100'
-                          : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                          ? 'bg-amber-50/95 text-amber-700 ring-1 ring-amber-300/80 hover:bg-amber-100'
+                          : tier === 'none'
+                            ? 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                            : 'bg-white/75 text-slate-600 ring-1 ring-slate-300/70 hover:bg-white'
                       }`}
                     >
                       <Star

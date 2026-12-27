@@ -5,6 +5,7 @@ import {
   buildThumbnailUrl,
   buildVlcLaunchUrl,
   formatDuration,
+  getAccessTier,
   getVisiblePages,
   isBrowserStreamablePath,
   splitKeywords,
@@ -47,6 +48,20 @@ describe('stream helpers', () => {
     expect(isBrowserStreamablePath('\\\\192.168.1.50\\Vol2\\a.wmv')).toBe(false);
     expect(isBrowserStreamablePath('\\\\192.168.1.50\\Vol2\\a.avi')).toBe(false);
     expect(isBrowserStreamablePath(null)).toBe(false);
+  });
+});
+
+describe('getAccessTier', () => {
+  it('classifies gold (>50), silver (>30), bronze (>15), and none (<=15)', () => {
+    expect(getAccessTier(null)).toBe('none');
+    expect(getAccessTier(0)).toBe('none');
+    expect(getAccessTier(15)).toBe('none');
+    expect(getAccessTier(16)).toBe('bronze');
+    expect(getAccessTier(30)).toBe('bronze');
+    expect(getAccessTier(31)).toBe('silver');
+    expect(getAccessTier(50)).toBe('silver');
+    expect(getAccessTier(51)).toBe('gold');
+    expect(getAccessTier(120)).toBe('gold');
   });
 });
 

@@ -425,6 +425,15 @@ export default function App() {
               </div>
             ) : totalElements > 0 ? (
               <>
+                <Pagination
+                  page={safePage}
+                  size={pageSize}
+                  totalElements={totalElements}
+                  totalPages={totalPages}
+                  loading={loading}
+                  onPageChange={setPage}
+                />
+
                 <div className={isFilteringStale ? 'opacity-70 transition-opacity' : ''}>
                   {viewMode === 'table' ? (
                     <MovieTable
