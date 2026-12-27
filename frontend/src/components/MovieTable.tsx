@@ -18,7 +18,7 @@ interface MovieTableProps {
   onSelectMovie: (movie: Movie) => void;
   onEditStats: (movie: Movie) => void;
   onEditMovie: (movie: Movie) => void;
-  onIncrementAccess: (movie: Movie) => void;
+  onPlayVideo: (movie: Movie) => void;
 }
 
 function SortIcon({
@@ -49,7 +49,7 @@ export function MovieTable({
   onSelectMovie,
   onEditStats,
   onEditMovie,
-  onIncrementAccess,
+  onPlayVideo,
 }: MovieTableProps) {
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
@@ -195,22 +195,21 @@ export function MovieTable({
                   </td>
 
                   <td className="px-4 py-3 text-center whitespace-nowrap">
-                    <div className="inline-flex items-center gap-1.5">
+                    <div className="inline-flex items-center gap-2">
                       <span className="font-mono text-xs font-medium text-slate-700">
                         {movie.accessCount}
                       </span>
                       <button
                         type="button"
-                        disabled={isBusy}
+                        disabled={isBusy || !movie.path}
                         onClick={(e) => {
                           e.stopPropagation();
-                          onIncrementAccess(movie);
+                          onPlayVideo(movie);
                         }}
-                        title="アクセス回数を +1"
-                        className="inline-flex items-center gap-0.5 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-medium text-indigo-600 hover:border-indigo-300 hover:bg-indigo-50 disabled:opacity-50"
+                        title={movie.path ? 'VLC で再生' : '動画パス未設定'}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-400 bg-white text-slate-600 transition hover:border-indigo-600 hover:bg-indigo-600 hover:text-white disabled:opacity-40"
                       >
-                        <Play className="h-3 w-3" />
-                        +1
+                        <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
                       </button>
                     </div>
                   </td>

@@ -1,5 +1,7 @@
 import type { FilterFormState, Movie, SortDirection, SortField } from '../types/movie';
 
+const MOSAIC_PATH_KEYWORD = 'モザイク破壊版';
+
 export interface FilterResult {
   items: Movie[];
   rangeError: string | null;
@@ -102,6 +104,15 @@ export function filterAndSortMovies(
     filters.mosaicRemovalFlag === '' ? null : Number(filters.mosaicRemovalFlag);
 
   const filtered = movies.filter((movie) => {
+    if (filters.mosaicPathFilter !== 'all') {
+      const isMosaicPath = (movie.path ?? '').includes(MOSAIC_PATH_KEYWORD);
+      if (filters.mosaicPathFilter === 'only' && !isMosaicPath) {
+        return false;
+      }
+      if (filters.mosaicPathFilter === 'exclude' && isMosaicPath) {
+        return false;
+      }
+    }
     if (includeGroups.length > 0 || excludeTerms.length > 0) {
       const titleLower = movie.title.toLowerCase();
       const keywordsLower = movie.keywords ? movie.keywords.toLowerCase() : '';

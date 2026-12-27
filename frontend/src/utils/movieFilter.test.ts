@@ -189,6 +189,41 @@ describe('filterAndSortMovies', () => {
     ).not.toBeNull();
   });
 
+  it('filters by mosaicPathFilter using path containing モザイク破壊版', () => {
+    const moviesWithPath: Movie[] = [
+      { ...SAMPLE_MOVIES[0], path: '\\\\192.168.1.50\\Vol2\\モザイク破壊版\\demo1.mp4' },
+      { ...SAMPLE_MOVIES[1], path: '\\\\192.168.1.50\\Vol2\\normal\\demo2.mp4' },
+      { ...SAMPLE_MOVIES[2], path: null },
+    ];
+
+    expect(
+      filterAndSortMovies(
+        moviesWithPath,
+        { ...INITIAL_FILTER_STATE, mosaicPathFilter: 'all' },
+        'id',
+        'asc',
+      ).items.map((m) => m.id),
+    ).toEqual([1, 2, 3]);
+
+    expect(
+      filterAndSortMovies(
+        moviesWithPath,
+        { ...INITIAL_FILTER_STATE, mosaicPathFilter: 'only' },
+        'id',
+        'asc',
+      ).items.map((m) => m.id),
+    ).toEqual([1]);
+
+    expect(
+      filterAndSortMovies(
+        moviesWithPath,
+        { ...INITIAL_FILTER_STATE, mosaicPathFilter: 'exclude' },
+        'id',
+        'asc',
+      ).items.map((m) => m.id),
+    ).toEqual([2, 3]);
+  });
+
   it('sorts by accessCount and title', () => {
     const byAccess = filterAndSortMovies(SAMPLE_MOVIES, INITIAL_FILTER_STATE, 'accessCount', 'desc');
     expect(byAccess.items.map((m) => m.id)).toEqual([1, 2, 3]);

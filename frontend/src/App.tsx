@@ -39,12 +39,12 @@ interface ToastState {
 }
 
 export default function App() {
-  const [viewMode, setViewMode] = useState<ViewMode>('table');
+  const [viewMode, setViewMode] = useState<ViewMode>('card');
   const [filters, setFilters] = useState<FilterFormState>(INITIAL_FILTER_STATE);
   const deferredFilters = useDeferredValue(filters);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(25);
-  const [sortField, setSortField] = useState<SortField>('id');
+  const [sortField, setSortField] = useState<SortField>('accessCount');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
 
   // All movies cached in browser memory (loaded once on initial mount)
@@ -161,13 +161,6 @@ export default function App() {
     setFilters((prev) => ({ ...prev, q: '' }));
   };
 
-  const handleReset = () => {
-    setFilters(INITIAL_FILTER_STATE);
-    setPage(0);
-    setSortField('id');
-    setSortDirection('desc');
-  };
-
   const handleHeaderSort = (field: SortField) => {
     setPage(0);
     if (sortField === field) {
@@ -191,19 +184,6 @@ export default function App() {
 
   const replaceMovieInCache = (updated: Movie) => {
     setAllMovies((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
-  };
-
-  const handleIncrementAccess = async (movie: Movie) => {
-    setBusyUid(movie.uid);
-    try {
-      const updated = await movieApi.incrementAccess(movie.uid);
-      replaceMovieInCache(updated);
-      showToast('success', `アクセス回数を ${updated.accessCount} に更新しました。`);
-    } catch (err) {
-      showToast('error', err instanceof ApiError ? err.message : 'アクセス回数の更新に失敗しました。');
-    } finally {
-      setBusyUid(null);
-    }
   };
 
   const handlePlayVideo = async (movie: Movie, shouldIncrement: boolean) => {
@@ -338,9 +318,12 @@ export default function App() {
             <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
               <button
                 type="button"
-                onClick={() => setViewMode('table')}
+                onClick={() => {
+                  setViewMode('table');
+                  setSelectedMovieId(null);
+                }}
                 className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
-                  viewMode === 'table'
+                  viewMode === 'table' && selectedMovie === null
                     ? 'bg-white text-indigo-700 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
@@ -350,9 +333,12 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setViewMode('card')}
+                onClick={() => {
+                  setViewMode('card');
+                  setSelectedMovieId(null);
+                }}
                 className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
-                  viewMode === 'card'
+                  viewMode === 'card' && selectedMovie === null
                     ? 'bg-white text-indigo-700 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
@@ -402,10 +388,8 @@ export default function App() {
               sortField={sortField}
               sortDirection={sortDirection}
               pageSize={pageSize}
-              loading={loading}
               onFiltersChange={handleFiltersChange}
               onClearQuery={handleClearQuery}
-              onReset={handleReset}
               onSortChange={handleSortChange}
               onPageSizeChange={handlePageSizeChange}
             />
@@ -446,7 +430,7 @@ export default function App() {
                         setModalFieldErrors([]);
                         setEditTarget(movie);
                       }}
-                      onIncrementAccess={handleIncrementAccess}
+                      onPlayVideo={(movie) => void handlePlayVideo(movie, true)}
                     />
                   ) : (
                     <MovieCards

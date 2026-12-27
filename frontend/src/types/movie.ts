@@ -95,8 +95,11 @@ export interface SearchPreset {
   value: string;
 }
 
+export type MosaicPathFilter = 'all' | 'only' | 'exclude';
+
 export interface FilterFormState {
   q: string;
+  mosaicPathFilter: MosaicPathFilter;
   hasStats: '' | 'true' | 'false';
   uncensoredFlag: '' | '0' | '1';
   mosaicRemovalFlag: '' | '0' | '1';
@@ -111,6 +114,7 @@ export interface FilterFormState {
 
 export const INITIAL_FILTER_STATE: FilterFormState = {
   q: '',
+  mosaicPathFilter: 'all',
   hasStats: '',
   uncensoredFlag: '',
   mosaicRemovalFlag: '',
