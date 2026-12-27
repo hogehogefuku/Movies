@@ -8,7 +8,6 @@ import {
   Pencil,
   Play,
   Star,
-  Trash2,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Movie, MovieStatsRequest } from '../types/movie';
@@ -27,7 +26,6 @@ interface MovieDetailViewProps {
   onSaveStatsInline: (uid: string, payload: MovieStatsRequest) => Promise<void>;
   onPlayVideo: (movie: Movie, shouldIncrement: boolean) => Promise<void>;
   onEditMovie: (movie: Movie) => void;
-  onDeleteMovie: (movie: Movie) => void;
 }
 
 function formatSlashDate(isoDate: string | null): string {
@@ -50,7 +48,6 @@ export function MovieDetailView({
   onSaveStatsInline,
   onPlayVideo,
   onEditMovie,
-  onDeleteMovie,
 }: MovieDetailViewProps) {
   const [keywords, setKeywords] = useState<string>(movie.keywords ?? '');
   const [imageStatus, setImageStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
@@ -59,7 +56,7 @@ export function MovieDetailView({
 
   const thumbnailUrl = buildThumbnailUrl(movie.uid);
   const isBusy = busyUid === movie.uid;
-  const starCount = movie.favoriteLevel > 5 ? 10 : 5;
+  const starCount = 5;
 
   // Reset local form/image/count state only when switching to another movie
   useEffect(() => {
@@ -197,15 +194,6 @@ export function MovieDetailView({
             >
               <Pencil className="h-3.5 w-3.5" />
               編集
-            </button>
-            <button
-              type="button"
-              onClick={() => onDeleteMovie(movie)}
-              title="動画を削除"
-              className="inline-flex items-center gap-1 rounded-md border border-rose-200 px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              削除
             </button>
           </div>
         </div>

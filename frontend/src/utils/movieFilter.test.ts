@@ -135,7 +135,7 @@ describe('filterAndSortMovies', () => {
         minDuration: '3000',
         maxDuration: '4000',
         minFavoriteLevel: '4',
-        maxFavoriteLevel: '10',
+        maxFavoriteLevel: '5',
         minAccessCount: '10',
         createdFrom: '2026-01-01',
         createdTo: '2026-02-01',
@@ -166,7 +166,7 @@ describe('filterAndSortMovies', () => {
     expect(
       filterAndSortMovies(
         SAMPLE_MOVIES,
-        { ...INITIAL_FILTER_STATE, minFavoriteLevel: '8', maxFavoriteLevel: '3' },
+        { ...INITIAL_FILTER_STATE, minFavoriteLevel: '5', maxFavoriteLevel: '2' },
         'id',
         'desc',
       ).rangeError,

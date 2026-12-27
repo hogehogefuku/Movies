@@ -5,13 +5,11 @@ import {
   Film,
   LayoutGrid,
   Loader2,
-  Plus,
   RefreshCw,
   Table as TableIcon,
 } from 'lucide-react';
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ApiError, movieApi } from './api/movieApi';
-import { DeleteConfirmModal } from './components/DeleteConfirmModal';
 import { MovieCards } from './components/MovieCards';
 import { MovieDetailView } from './components/MovieDetailView';
 import { MovieFormModal } from './components/MovieFormModal';
@@ -23,7 +21,6 @@ import {
   INITIAL_FILTER_STATE,
   type FilterFormState,
   type Movie,
-  type MovieCreateRequest,
   type MovieStatsRequest,
   type MovieUpdateRequest,
   type SortDirection,
@@ -59,11 +56,7 @@ export default function App() {
   // Modals
   const [selectedMovieId, setSelectedMovieId] = useState<number | null>(null);
   const [statsTarget, setStatsTarget] = useState<Movie | null>(null);
-  const [formModalState, setFormModalState] = useState<{ open: boolean; movie: Movie | null }>({
-    open: false,
-    movie: null,
-  });
-  const [deleteTarget, setDeleteTarget] = useState<Movie | null>(null);
+  const [editTarget, setEditTarget] = useState<Movie | null>(null);
   const [modalSaving, setModalSaving] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
   const [modalFieldErrors, setModalFieldErrors] = useState<ValidationErrorDetail[]>([]);
@@ -254,27 +247,6 @@ export default function App() {
     }
   };
 
-  const handleCreateMovie = async (payload: MovieCreateRequest) => {
-    setModalSaving(true);
-    setModalError(null);
-    setModalFieldErrors([]);
-    try {
-      const created = await movieApi.create(payload);
-      setAllMovies((prev) => [created, ...prev]);
-      setFormModalState({ open: false, movie: null });
-      showToast('success', '新規動画を登録しました。');
-    } catch (err) {
-      if (err instanceof ApiError) {
-        setModalError(err.message);
-        setModalFieldErrors(err.errors);
-      } else {
-        setModalError('動画の登録に失敗しました。');
-      }
-    } finally {
-      setModalSaving(false);
-    }
-  };
-
   const handleUpdateMovie = async (id: number, payload: MovieUpdateRequest) => {
     setModalSaving(true);
     setModalError(null);
@@ -282,7 +254,7 @@ export default function App() {
     try {
       const updated = await movieApi.update(id, payload);
       replaceMovieInCache(updated);
-      setFormModalState({ open: false, movie: null });
+      setEditTarget(null);
       showToast('success', '動画情報を更新しました。');
     } catch (err) {
       if (err instanceof ApiError) {
@@ -291,21 +263,6 @@ export default function App() {
       } else {
         setModalError('動画情報の更新に失敗しました。');
       }
-    } finally {
-      setModalSaving(false);
-    }
-  };
-
-  const handleDeleteConfirm = async (movie: Movie) => {
-    setModalSaving(true);
-    try {
-      await movieApi.delete(movie.id);
-      setAllMovies((prev) => prev.filter((item) => item.id !== movie.id));
-      setSelectedMovieId((prev) => (prev === movie.id ? null : prev));
-      setDeleteTarget(null);
-      showToast('success', `動画 (#${movie.id}) を削除しました。`);
-    } catch (err) {
-      showToast('error', err instanceof ApiError ? err.message : '削除に失敗しました。');
     } finally {
       setModalSaving(false);
     }
@@ -375,19 +332,6 @@ export default function App() {
                 カード
               </button>
             </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setModalError(null);
-                setModalFieldErrors([]);
-                setFormModalState({ open: true, movie: null });
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white shadow-xs hover:bg-indigo-700"
-            >
-              <Plus className="h-4 w-4" />
-              新規登録
-            </button>
           </div>
         </div>
       </header>
@@ -418,9 +362,8 @@ export default function App() {
             onEditMovie={(movie) => {
               setModalError(null);
               setModalFieldErrors([]);
-              setFormModalState({ open: true, movie });
+              setEditTarget(movie);
             }}
-            onDeleteMovie={setDeleteTarget}
           />
         ) : (
           <>
@@ -471,9 +414,8 @@ export default function App() {
                       onEditMovie={(movie) => {
                         setModalError(null);
                         setModalFieldErrors([]);
-                        setFormModalState({ open: true, movie });
+                        setEditTarget(movie);
                       }}
-                      onDeleteMovie={setDeleteTarget}
                       onIncrementAccess={handleIncrementAccess}
                     />
                   ) : (
@@ -515,24 +457,14 @@ export default function App() {
         />
       )}
 
-      {formModalState.open && (
+      {editTarget && (
         <MovieFormModal
-          movie={formModalState.movie}
+          movie={editTarget}
           saving={modalSaving}
           errorMessage={modalError}
           fieldErrors={modalFieldErrors}
-          onClose={() => setFormModalState({ open: false, movie: null })}
-          onCreate={handleCreateMovie}
+          onClose={() => setEditTarget(null)}
           onUpdate={handleUpdateMovie}
-        />
-      )}
-
-      {deleteTarget && (
-        <DeleteConfirmModal
-          movie={deleteTarget}
-          deleting={modalSaving}
-          onClose={() => setDeleteTarget(null)}
-          onConfirm={handleDeleteConfirm}
         />
       )}
 

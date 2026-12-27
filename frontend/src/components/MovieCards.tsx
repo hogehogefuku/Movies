@@ -28,7 +28,7 @@ function MovieCardItem({
 }: MovieCardItemProps) {
   const [imgError, setImgError] = useState(false);
   const thumbnailUrl = buildThumbnailUrl(movie.uid);
-  const starCount = movie.favoriteLevel > 5 ? 10 : 5;
+  const starCount = 5;
 
   return (
     <div

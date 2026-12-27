@@ -200,12 +200,12 @@ export function SearchFilterBar({
           </label>
 
           <div className="flex flex-col gap-1 text-xs font-medium text-slate-600">
-            お気に入り度 (0〜10)
+            お気に入り度 (0〜5)
             <div className="flex items-center gap-1.5">
               <input
                 type="number"
                 min={0}
-                max={10}
+                max={5}
                 placeholder="最小"
                 value={filters.minFavoriteLevel}
                 onChange={(e) => update('minFavoriteLevel', e.target.value)}
@@ -215,7 +215,7 @@ export function SearchFilterBar({
               <input
                 type="number"
                 min={0}
-                max={10}
+                max={5}
                 placeholder="最大"
                 value={filters.maxFavoriteLevel}
                 onChange={(e) => update('maxFavoriteLevel', e.target.value)}

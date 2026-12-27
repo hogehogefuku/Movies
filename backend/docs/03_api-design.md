@@ -62,8 +62,8 @@
 | `mosaicRemovalFlag` | integer | 任意 | なし | 完全一致（`@Min(0)`, `@Max(1)`） |
 | `minDuration` | integer | 任意 | なし | `duration >= minDuration`（`@Min(0)`） |
 | `maxDuration` | integer | 任意 | なし | `duration <= maxDuration`（`@Min(0)`）。`minDuration > maxDuration` は `400 INVALID_RANGE` |
-| `minFavoriteLevel` | integer | 任意 | なし | `COALESCE(favorite_level, 0) >= minFavoriteLevel`（`@Min(0)`, `@Max(10)`） |
-| `maxFavoriteLevel` | integer | 任意 | なし | `COALESCE(favorite_level, 0) <= maxFavoriteLevel`（`@Min(0)`, `@Max(10)`）。`minFavoriteLevel > maxFavoriteLevel` は `400 INVALID_RANGE` |
+| `minFavoriteLevel` | integer | 任意 | なし | `COALESCE(favorite_level, 0) >= minFavoriteLevel`（`@Min(0)`, `@Max(5)`） |
+| `maxFavoriteLevel` | integer | 任意 | なし | `COALESCE(favorite_level, 0) <= maxFavoriteLevel`（`@Min(0)`, `@Max(5)`）。`minFavoriteLevel > maxFavoriteLevel` は `400 INVALID_RANGE` |
 | `minAccessCount` | integer | 任意 | なし | `COALESCE(access_count, 0) >= minAccessCount`（`@Min(0)`） |
 | `createdFrom` | date (`YYYY-MM-DD`) | 任意 | なし | `createdate >= createdFrom` |
 | `createdTo` | date (`YYYY-MM-DD`) | 任意 | なし | `createdate <= createdTo`。`createdFrom > createdTo` は `400 INVALID_RANGE` |
@@ -159,7 +159,7 @@
 | フィールド | 型 | 必須 | 制約 |
 | --- | --- | --- | --- |
 | `accessCount` | integer | 任意 | `@Min(0)`（未指定時は既存値を維持、新規作成時は `0`） |
-| `favoriteLevel` | integer | 必須 | `@NotNull`, `@Min(0)`, `@Max(10)`（DB CHECK 制約 `0..10` と一致） |
+| `favoriteLevel` | integer | 必須 | `@NotNull`, `@Min(0)`, `@Max(5)`（最大 5 段階） |
 | `keywords` | string | 任意 | `@Size(max = 2000)`（空白のみは `null` に正規化） |
 
 - 対象 `uid` の `movieinfo` が未存在時は `404 RESOURCE_NOT_FOUND`。

@@ -5,7 +5,6 @@ import {
   Pencil,
   Play,
   Star,
-  Trash2,
 } from 'lucide-react';
 import type { Movie, SortDirection, SortField } from '../types/movie';
 import { formatDuration, splitKeywords } from '../utils/format';
@@ -19,7 +18,6 @@ interface MovieTableProps {
   onSelectMovie: (movie: Movie) => void;
   onEditStats: (movie: Movie) => void;
   onEditMovie: (movie: Movie) => void;
-  onDeleteMovie: (movie: Movie) => void;
   onIncrementAccess: (movie: Movie) => void;
 }
 
@@ -51,7 +49,6 @@ export function MovieTable({
   onSelectMovie,
   onEditStats,
   onEditMovie,
-  onDeleteMovie,
   onIncrementAccess,
 }: MovieTableProps) {
   return (
@@ -256,14 +253,6 @@ export function MovieTable({
                         className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100"
                       >
                         <Pencil className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteMovie(movie)}
-                        title="削除"
-                        className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
-                      >
-                        <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
                   </td>

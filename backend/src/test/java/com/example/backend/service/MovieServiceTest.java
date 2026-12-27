@@ -158,7 +158,7 @@ class MovieServiceTest {
                 new MovieSearchCriteria(
                         null, null, null, 200, 100, null, null, null, null, null, null);
         MovieSearchCriteria badFavorite =
-                new MovieSearchCriteria(null, null, null, null, null, 8, 3, null, null, null, null);
+                new MovieSearchCriteria(null, null, null, null, null, 5, 2, null, null, null, null);
         MovieSearchCriteria badDates =
                 new MovieSearchCriteria(
                         null,
@@ -371,15 +371,15 @@ class MovieServiceTest {
         MovieStats existingStats = new MovieStats("u1", 9, 2, "old");
         when(movieStatsRepository.findById("u1")).thenReturn(Optional.of(existingStats));
         MovieResponse updatedKeep =
-                movieService.upsertStats("u1", new MovieStatsRequest(null, 8, "new"));
+                movieService.upsertStats("u1", new MovieStatsRequest(null, 4, "new"));
         assertThat(updatedKeep.accessCount()).isEqualTo(9);
-        assertThat(updatedKeep.favoriteLevel()).isEqualTo(8);
+        assertThat(updatedKeep.favoriteLevel()).isEqualTo(4);
 
         // Update existing overriding accessCount
         MovieResponse updatedOverride =
-                movieService.upsertStats("u1", new MovieStatsRequest(12, 10, null));
+                movieService.upsertStats("u1", new MovieStatsRequest(12, 5, null));
         assertThat(updatedOverride.accessCount()).isEqualTo(12);
-        assertThat(updatedOverride.favoriteLevel()).isEqualTo(10);
+        assertThat(updatedOverride.favoriteLevel()).isEqualTo(5);
     }
 
     @Test

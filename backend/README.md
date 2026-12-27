@@ -53,7 +53,7 @@ curl.exe -s "http://localhost:8080/api/v1/movies?q=keyword&page=0&size=10"
 curl.exe -s http://localhost:8080/api/v1/movies/1
 curl.exe -s http://localhost:8080/api/v1/movies/uid/<uid>
 
-# 統計情報更新（お気に入り度 0〜10・キーワード）
+# 統計情報更新（お気に入り度 0〜5・キーワード）
 curl.exe -s -X PUT http://localhost:8080/api/v1/movies/<uid>/stats -H "Content-Type: application/json" -d "{\"favoriteLevel\":5,\"keywords\":\"tag1,tag2\"}"
 
 # アクセス回数 +1 インクリメント

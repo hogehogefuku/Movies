@@ -55,8 +55,8 @@ public class MovieController {
             @RequestParam(name = "mosaicRemovalFlag", required = false) @Min(0) @Max(1) Integer mosaicRemovalFlag,
             @RequestParam(name = "minDuration", required = false) @Min(0) Integer minDuration,
             @RequestParam(name = "maxDuration", required = false) @Min(0) Integer maxDuration,
-            @RequestParam(name = "minFavoriteLevel", required = false) @Min(0) @Max(10) Integer minFavoriteLevel,
-            @RequestParam(name = "maxFavoriteLevel", required = false) @Min(0) @Max(10) Integer maxFavoriteLevel,
+            @RequestParam(name = "minFavoriteLevel", required = false) @Min(0) @Max(5) Integer minFavoriteLevel,
+            @RequestParam(name = "maxFavoriteLevel", required = false) @Min(0) @Max(5) Integer maxFavoriteLevel,
             @RequestParam(name = "minAccessCount", required = false) @Min(0) Integer minAccessCount,
             @RequestParam(name = "createdFrom", required = false)
                     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)

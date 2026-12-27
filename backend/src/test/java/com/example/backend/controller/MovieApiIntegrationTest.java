@@ -198,7 +198,7 @@ class MovieApiIntegrationTest {
                                 .param("minDuration", "3000")
                                 .param("maxDuration", "4000")
                                 .param("minFavoriteLevel", "4")
-                                .param("maxFavoriteLevel", "10")
+                                .param("maxFavoriteLevel", "5")
                                 .param("minAccessCount", "5")
                                 .param("createdFrom", "2026-01-01")
                                 .param("createdTo", "2026-03-01")
@@ -242,11 +242,11 @@ class MovieApiIntegrationTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
 
-        // Stats favoriteLevel > 10 -> 400 VALIDATION_ERROR
+        // Stats favoriteLevel > 5 -> 400 VALIDATION_ERROR
         mockMvc.perform(
                         put("/api/v1/movies/u1/stats")
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"favoriteLevel\":11}"))
+                                .content("{\"favoriteLevel\":6}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
 

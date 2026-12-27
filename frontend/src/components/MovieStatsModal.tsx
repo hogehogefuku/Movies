@@ -57,14 +57,14 @@ export function MovieStatsModal({
 
           <div>
             <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-slate-700">お気に入り度 (0〜10)</label>
+              <label className="text-xs font-semibold text-slate-700">お気に入り度 (0〜5)</label>
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-700">
                 <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
-                {favoriteLevel} / 10
+                {favoriteLevel} / 5
               </span>
             </div>
-            <div className="mt-2 grid grid-cols-11 gap-1">
-              {Array.from({ length: 11 }, (_, n) => (
+            <div className="mt-2 grid grid-cols-6 gap-1.5">
+              {Array.from({ length: 6 }, (_, n) => (
                 <button
                   key={n}
                   type="button"
