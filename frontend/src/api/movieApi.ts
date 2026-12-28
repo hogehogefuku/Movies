@@ -3,6 +3,7 @@ import type {
   MovieCreateRequest,
   MovieSearchParams,
   MovieStatsRequest,
+  MovieStreamInfo,
   MovieUpdateRequest,
   PageResponse,
   ProblemDetail,
@@ -84,6 +85,14 @@ export const movieApi = {
 
   findById(id: number, baseUrl?: string): Promise<Movie> {
     return requestJson<Movie>(`/api/v1/movies/${id}`, { method: 'GET' }, baseUrl);
+  },
+
+  getStreamInfo(id: number, baseUrl?: string): Promise<MovieStreamInfo> {
+    return requestJson<MovieStreamInfo>(
+      `/api/v1/movies/${id}/stream-info`,
+      { method: 'GET' },
+      baseUrl,
+    );
   },
 
   create(payload: MovieCreateRequest, baseUrl?: string): Promise<Movie> {

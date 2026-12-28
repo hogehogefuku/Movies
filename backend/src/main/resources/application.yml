@@ -41,8 +41,12 @@ app:
   media:
     chunk-size-bytes: ${MEDIA_CHUNK_SIZE_BYTES:2097152}
     ffmpeg-path: ${MEDIA_FFMPEG_PATH:ffmpeg}
+    ffprobe-path: ${MEDIA_FFPROBE_PATH:}
     ffmpeg-preset: ${MEDIA_FFMPEG_PRESET:ultrafast}
     ffmpeg-crf: ${MEDIA_FFMPEG_CRF:23}
+    hls-cache-dir: ${MEDIA_HLS_CACHE_DIR:}
+    hls-segment-seconds: ${MEDIA_HLS_SEGMENT_SECONDS:4}
+    hls-session-ttl-minutes: ${MEDIA_HLS_SESSION_TTL_MINUTES:30}
     path-mappings:
       - unc-prefix: "\\\\192.168.1.50\\Vol1"
         local-dir: ${MEDIA_VOL1_DIR:/media/vol1}

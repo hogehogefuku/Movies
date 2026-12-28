@@ -344,6 +344,14 @@ class MovieApiIntegrationTest {
                 .andExpect(content().contentType("video/mp4"))
                 .andExpect(content().bytes("0123456789".getBytes(StandardCharsets.UTF_8)));
 
+        // Without Range header -> 200 OK full resource with Accept-Ranges: bytes
+        mockMvc.perform(get("/api/v1/movies/{id}/stream", mp4Id))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCEPT_RANGES, "bytes"))
+                .andExpect(content().contentType("video/mp4"))
+                .andExpect(
+                        content().bytes("0123456789abcdefghij".getBytes(StandardCharsets.UTF_8)));
+
         MvcResult createdWmv =
                 mockMvc.perform(
                                 post("/api/v1/movies")
@@ -373,6 +381,20 @@ class MovieApiIntegrationTest {
         mockMvc.perform(get("/api/v1/movies/{id}/transcode", wmvId))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+
+        // Stream info returns direct for existing mp4 and invalid HLS mode returns 400
+        mockMvc.perform(get("/api/v1/movies/{id}/stream-info", mp4Id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.movieId").value(mp4Id))
+                .andExpect(jsonPath("$.mode").value("direct"));
+
+        mockMvc.perform(get("/api/v1/movies/{id}/hls/invalid/0/index.m3u8", mp4Id))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_RANGE"));
+
+        mockMvc.perform(get("/api/v1/movies/{id}/hls/audio/0/seg_00000.ts", mp4Id))
+                .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
     }
 }

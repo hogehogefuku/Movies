@@ -13,18 +13,21 @@ import {
   Play,
   Rewind,
   Star,
+  Volume2,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Movie, MovieStatsRequest } from '../types/movie';
+import { movieApi } from '../api/movieApi';
+import type { Movie, MovieStatsRequest, MovieStreamInfo } from '../types/movie';
 import {
+  buildMovieHlsUrl,
   buildMovieStreamUrl,
-  buildMovieTranscodeUrl,
   buildThumbnailUrl,
   formatDuration,
   isBrowserStreamablePath,
   isTranscodeStreamablePath,
 } from '../utils/format';
+import { HlsVideoPlayer } from './HlsVideoPlayer';
 
 interface MovieDetailViewProps {
   movie: Movie;
@@ -68,36 +71,41 @@ export function MovieDetailView({
   const [imageStatus, setImageStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
   const [copiedPath, setCopiedPath] = useState(false);
   const [streamMode, setStreamMode] = useState<
-    'closed' | 'direct' | 'transcode' | 'unsupported' | 'error'
+    'closed' | 'checking' | 'direct' | 'hls-audio' | 'hls-full' | 'unsupported' | 'error'
   >('closed');
-  const [transcodeStartSec, setTranscodeStartSec] = useState(0);
-  const [transcodeElapsedSec, setTranscodeElapsedSec] = useState(0);
-  const [transcodeLoading, setTranscodeLoading] = useState(false);
+  const [streamInfo, setStreamInfo] = useState<MovieStreamInfo | null>(null);
+  const [hlsStartSec, setHlsStartSec] = useState(0);
+  const [hlsElapsedSec, setHlsElapsedSec] = useState(0);
+  const [hlsLoading, setHlsLoading] = useState(false);
   const [draggingSeekSec, setDraggingSeekSec] = useState<number | null>(null);
   const countedInViewRef = useRef(false);
+  const requestSeqRef = useRef(0);
 
   const thumbnailUrl = buildThumbnailUrl(movie.uid);
   const streamUrl = buildMovieStreamUrl(movie.id);
-  const transcodeUrl = buildMovieTranscodeUrl(movie.id, transcodeStartSec);
+  const hlsModeKey: 'audio' | 'full' = streamMode === 'hls-audio' ? 'audio' : 'full';
+  const hlsUrl = buildMovieHlsUrl(movie.id, hlsModeKey, hlsStartSec);
   const totalDurationSec = movie.duration && movie.duration > 0 ? movie.duration : 0;
-  const currentTranscodeSec =
+  const currentHlsSec =
     draggingSeekSec !== null
       ? draggingSeekSec
       : totalDurationSec > 0
-        ? Math.min(totalDurationSec, Math.floor(transcodeStartSec + transcodeElapsedSec))
-        : Math.floor(transcodeStartSec + transcodeElapsedSec);
+        ? Math.min(totalDurationSec, Math.floor(hlsStartSec + hlsElapsedSec))
+        : Math.floor(hlsStartSec + hlsElapsedSec);
   const isBusy = busyUid === movie.uid;
   const starCount = 5;
 
   // Reset local form/image/stream/count state only when switching to another movie
   useEffect(() => {
+    requestSeqRef.current += 1;
     setKeywords(movie.keywords ?? '');
     setImageStatus('loading');
     setCopiedPath(false);
     setStreamMode('closed');
-    setTranscodeStartSec(0);
-    setTranscodeElapsedSec(0);
-    setTranscodeLoading(false);
+    setStreamInfo(null);
+    setHlsStartSec(0);
+    setHlsElapsedSec(0);
+    setHlsLoading(false);
     setDraggingSeekSec(null);
     countedInViewRef.current = false;
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -117,37 +125,64 @@ export function MovieDetailView({
     void onPlayVlc(movie, shouldIncrement);
   };
 
-  const startTranscodeAt = (targetSeconds: number) => {
+  const startHlsAt = (mode: 'hls-audio' | 'hls-full', targetSeconds: number) => {
     const clamped =
       totalDurationSec > 0
         ? Math.max(0, Math.min(totalDurationSec - 1, Math.floor(targetSeconds)))
         : Math.max(0, Math.floor(targetSeconds));
-    setTranscodeStartSec(clamped);
-    setTranscodeElapsedSec(0);
+    setHlsStartSec(clamped);
+    setHlsElapsedSec(0);
     setDraggingSeekSec(null);
-    setTranscodeLoading(true);
-    setStreamMode('transcode');
+    setHlsLoading(true);
+    setStreamMode(mode);
   };
 
-  const handleStreamPlayClick = () => {
+  const handleStreamPlayClick = async () => {
     if (!movie.path) {
       return;
     }
-    if (isBrowserStreamablePath(movie.path)) {
-      setStreamMode('direct');
+    const seq = ++requestSeqRef.current;
+    setStreamMode('checking');
+    setStreamInfo(null);
+
+    try {
+      const info = await movieApi.getStreamInfo(movie.id);
+      if (requestSeqRef.current !== seq) {
+        return;
+      }
+      setStreamInfo(info);
+      if (info.mode === 'direct') {
+        setStreamMode('direct');
+      } else if (info.mode === 'hls-audio-only') {
+        startHlsAt('hls-audio', 0);
+      } else if (info.mode === 'hls-transcode') {
+        startHlsAt('hls-full', 0);
+      } else {
+        setStreamMode('unsupported');
+        return;
+      }
       if (consumeOnceInView()) {
         void onRecordStreamAccess(movie);
       }
-      return;
-    }
-    if (isTranscodeStreamablePath(movie.path)) {
-      startTranscodeAt(0);
-      if (consumeOnceInView()) {
-        void onRecordStreamAccess(movie);
+    } catch {
+      if (requestSeqRef.current !== seq) {
+        return;
       }
-      return;
+      // Fallback by extension if stream-info check fails
+      if (isBrowserStreamablePath(movie.path)) {
+        setStreamMode('direct');
+        if (consumeOnceInView()) {
+          void onRecordStreamAccess(movie);
+        }
+      } else if (isTranscodeStreamablePath(movie.path)) {
+        startHlsAt('hls-full', 0);
+        if (consumeOnceInView()) {
+          void onRecordStreamAccess(movie);
+        }
+      } else {
+        setStreamMode('error');
+      }
     }
-    setStreamMode('unsupported');
   };
 
   useEffect(() => {
@@ -226,10 +261,10 @@ export function MovieDetailView({
             <button
               type="button"
               disabled={isBusy || !movie.path}
-              onClick={handleStreamPlayClick}
+              onClick={() => void handleStreamPlayClick()}
               title={
                 movie.path
-                  ? 'ブラウザ内でストリーミング再生（.mp4 / .m4v 直接配信・.wmv / .avi 等は FFmpeg 変換再生）'
+                  ? 'ブラウザ内でストリーミング再生（iPad / PC 対応・自動音声変換 / HLS）'
                   : '動画パス未設定'
               }
               className="inline-flex items-center gap-1.5 rounded-md bg-slate-600 px-4 py-2 text-xs font-semibold tracking-wide text-white shadow-xs transition hover:bg-slate-700 disabled:opacity-50"
@@ -403,20 +438,40 @@ export function MovieDetailView({
         {streamMode !== 'closed' && (
           <div className="mt-6 overflow-hidden rounded-xl border border-slate-800 bg-slate-950 shadow-md">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-2 text-xs text-slate-300">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">
-                  {streamMode === 'transcode'
-                    ? 'リアルタイム変換ストリーミング（FFmpeg）'
-                    : 'ストリーミング再生'}
+                  {streamMode === 'hls-audio'
+                    ? '音声変換 HLS 再生（映像無劣化・iPad 対応）'
+                    : streamMode === 'hls-full'
+                      ? 'HLS 変換ストリーミング（iPad / PC 対応）'
+                      : streamMode === 'checking'
+                        ? '再生方式を確認中...'
+                        : 'ストリーミング再生'}
                 </span>
-                {streamMode === 'transcode' && transcodeLoading && (
+                {(streamMode === 'hls-audio' || streamMode === 'hls-full') && hlsLoading && (
                   <span className="inline-flex items-center gap-1 rounded bg-amber-500/20 px-2 py-0.5 text-[11px] text-amber-300">
                     <Loader2 className="h-3 w-3 animate-spin" />
-                    変換バッファ中...
+                    HLS 変換準備中...
+                  </span>
+                )}
+                {streamInfo?.audioCodec && streamMode === 'hls-audio' && (
+                  <span className="rounded bg-indigo-500/20 px-2 py-0.5 text-[11px] text-indigo-200">
+                    音声: {streamInfo.audioCodec} → AAC
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {streamMode === 'direct' && (
+                  <button
+                    type="button"
+                    onClick={() => startHlsAt('hls-audio', 0)}
+                    title="iPad 等で音声が出ない場合、映像無劣化のまま音声だけ AAC に変換して再生します"
+                    className="inline-flex items-center gap-1 rounded-md bg-amber-600/90 px-2.5 py-1 text-xs font-medium text-white hover:bg-amber-600"
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                    音が出ない場合（音声変換）
+                  </button>
+                )}
                 {movie.path && (
                   <button
                     type="button"
@@ -438,6 +493,13 @@ export function MovieDetailView({
               </div>
             </div>
 
+            {streamMode === 'checking' && (
+              <div className="flex items-center justify-center gap-2 py-12 text-xs text-slate-300">
+                <Loader2 className="h-5 w-5 animate-spin text-indigo-400" />
+                動画の音声・映像形式を自動確認しています...
+              </div>
+            )}
+
             {streamMode === 'direct' && (
               <video
                 key={streamUrl}
@@ -450,72 +512,70 @@ export function MovieDetailView({
               />
             )}
 
-            {streamMode === 'transcode' && (
+            {(streamMode === 'hls-audio' || streamMode === 'hls-full') && (
               <div>
-                <video
-                  key={transcodeUrl}
-                  src={transcodeUrl}
-                  controls
-                  autoPlay
-                  playsInline
-                  onCanPlay={() => setTranscodeLoading(false)}
-                  onTimeUpdate={(e) => setTranscodeElapsedSec(e.currentTarget.currentTime)}
+                <HlsVideoPlayer
+                  key={hlsUrl}
+                  src={hlsUrl}
+                  onReady={() => setHlsLoading(false)}
+                  onTimeUpdate={(sec) => setHlsElapsedSec(sec)}
                   onError={() => {
-                    setTranscodeLoading(false);
+                    setHlsLoading(false);
                     setStreamMode('error');
                   }}
-                  className="max-h-[75vh] w-full bg-black"
                 />
 
-                {totalDurationSec > 0 && (
-                  <div className="space-y-2 border-t border-slate-800 bg-slate-900/90 px-4 py-3 text-xs text-slate-200">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-slate-300">
-                        シーク位置: <strong className="text-white">{formatDuration(currentTranscodeSec)}</strong>{' '}
-                        / {formatDuration(totalDurationSec)}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => startTranscodeAt(currentTranscodeSec - 30)}
-                          className="inline-flex items-center gap-1 rounded bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
-                        >
-                          <Rewind className="h-3 w-3" />
-                          -30秒
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => startTranscodeAt(currentTranscodeSec + 30)}
-                          className="inline-flex items-center gap-1 rounded bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
-                        >
-                          +30秒
-                          <FastForward className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => startTranscodeAt(currentTranscodeSec + 300)}
-                          className="inline-flex items-center gap-1 rounded bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
-                        >
-                          +5分
-                        </button>
+                {(streamMode === 'hls-audio' || streamMode === 'hls-full') &&
+                  totalDurationSec > 0 && (
+                    <div className="space-y-2 border-t border-slate-800 bg-slate-900/90 px-4 py-3 text-xs text-slate-200">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-slate-300">
+                          ジャンプ開始位置:{' '}
+                          <strong className="text-white">{formatDuration(currentHlsSec)}</strong> /{' '}
+                          {formatDuration(totalDurationSec)}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => startHlsAt(streamMode, currentHlsSec - 30)}
+                            className="inline-flex items-center gap-1 rounded bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
+                          >
+                            <Rewind className="h-3 w-3" />
+                            -30秒
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => startHlsAt(streamMode, currentHlsSec + 30)}
+                            className="inline-flex items-center gap-1 rounded bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
+                          >
+                            +30秒
+                            <FastForward className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => startHlsAt(streamMode, currentHlsSec + 300)}
+                            className="inline-flex items-center gap-1 rounded bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
+                          >
+                            +5分
+                          </button>
+                        </div>
                       </div>
-                    </div>
 
-                    <input
-                      type="range"
-                      min={0}
-                      max={Math.max(1, totalDurationSec - 1)}
-                      step={5}
-                      value={Math.min(currentTranscodeSec, Math.max(1, totalDurationSec - 1))}
-                      onChange={(e) => setDraggingSeekSec(Number(e.target.value))}
-                      onMouseUp={(e) => startTranscodeAt(Number(e.currentTarget.value))}
-                      onTouchEnd={(e) => startTranscodeAt(Number(e.currentTarget.value))}
-                      onKeyUp={(e) => startTranscodeAt(Number(e.currentTarget.value))}
-                      aria-label="変換再生シークバー"
-                      className="h-1.5 w-full cursor-pointer accent-indigo-500"
-                    />
-                  </div>
-                )}
+                      <input
+                        type="range"
+                        min={0}
+                        max={Math.max(1, totalDurationSec - 1)}
+                        step={5}
+                        value={Math.min(currentHlsSec, Math.max(1, totalDurationSec - 1))}
+                        onChange={(e) => setDraggingSeekSec(Number(e.target.value))}
+                        onMouseUp={(e) => startHlsAt(streamMode, Number(e.currentTarget.value))}
+                        onTouchEnd={(e) => startHlsAt(streamMode, Number(e.currentTarget.value))}
+                        onKeyUp={(e) => startHlsAt(streamMode, Number(e.currentTarget.value))}
+                        aria-label="HLS ジャンプシークバー"
+                        className="h-1.5 w-full cursor-pointer accent-indigo-500"
+                      />
+                    </div>
+                  )}
               </div>
             )}
 
@@ -548,18 +608,18 @@ export function MovieDetailView({
                   ストリーミング動画を読み込めませんでした
                 </p>
                 <p className="max-w-lg text-xs text-slate-400">
-                  共有フォルダ（Vol1 / Vol2）へのアクセスや FFmpeg の設定を確認するか、VLC
-                  で再生してください。
+                  共有フォルダ（Vol1 / Vol2）へのアクセスや FFmpeg の設定を確認するか、HLS 変換または
+                  VLC で再生してください。
                 </p>
                 <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
-                  {movie.path && isBrowserStreamablePath(movie.path) && (
+                  {movie.path && (
                     <button
                       type="button"
-                      onClick={() => startTranscodeAt(0)}
+                      onClick={() => startHlsAt('hls-full', 0)}
                       className="inline-flex items-center gap-1.5 rounded-md bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" />
-                      FFmpeg 変換で再試行
+                      HLS 変換で再試行
                     </button>
                   )}
                   {movie.path && (

@@ -53,6 +53,10 @@ class MovieStreamServiceTest {
                         8L,
                         null,
                         null,
+                        null,
+                        null,
+                        null,
+                        null,
                         null);
         MovieStreamService service = new MovieStreamService(movieInfoRepository, props);
         MovieInfo movie =
@@ -70,13 +74,21 @@ class MovieStreamServiceTest {
         rangeHeaders.add(HttpHeaders.RANGE, "bytes=2-5");
         MovieStreamService.StreamResult ranged = service.prepareStream(1L, rangeHeaders);
 
+        assertThat(ranged.isPartial()).isTrue();
         assertThat(ranged.contentType().toString()).isEqualTo("video/mp4");
         assertThat(ranged.region().getPosition()).isEqualTo(2L);
         assertThat(ranged.region().getCount()).isEqualTo(4L);
 
+        HttpHeaders openRange = new HttpHeaders();
+        openRange.add(HttpHeaders.RANGE, "bytes=2-");
+        MovieStreamService.StreamResult openResult = service.prepareStream(1L, openRange);
+        assertThat(openResult.isPartial()).isTrue();
+        assertThat(openResult.region().getPosition()).isEqualTo(2L);
+        assertThat(openResult.region().getCount()).isEqualTo(14L);
+
         MovieStreamService.StreamResult noRange = service.prepareStream(1L, new HttpHeaders());
-        assertThat(noRange.region().getPosition()).isZero();
-        assertThat(noRange.region().getCount()).isEqualTo(8L);
+        assertThat(noRange.isPartial()).isFalse();
+        assertThat(noRange.resource().contentLength()).isEqualTo(16L);
     }
 
     @Test
@@ -89,6 +101,10 @@ class MovieStreamServiceTest {
                                 new MediaProperties.PathMapping("", ""),
                                 new MediaProperties.PathMapping(
                                         "\\\\192.168.1.50\\Vol1\\", tempDir.toString())),
+                        null,
+                        null,
+                        null,
+                        null,
                         null,
                         null,
                         null,
@@ -105,13 +121,20 @@ class MovieStreamServiceTest {
                         0);
         when(movieInfoRepository.findById(2L)).thenReturn(Optional.of(movie));
 
-        MovieStreamService.StreamResult result = service.prepareStream(2L, null);
+        HttpHeaders emptyRange = new HttpHeaders();
+        emptyRange.add(HttpHeaders.RANGE, "bytes=0-1");
+        MovieStreamService.StreamResult result = service.prepareStream(2L, emptyRange);
+        assertThat(result.isPartial()).isTrue();
         assertThat(result.region().getCount()).isZero();
+
+        MovieStreamService.StreamResult fullEmpty = service.prepareStream(2L, null);
+        assertThat(fullEmpty.isPartial()).isFalse();
     }
 
     @Test
     void prepareStreamRejectsUnsupportedExtensionWith415() {
-        MediaProperties props = new MediaProperties(List.of(), 1024L, null, null, null);
+        MediaProperties props =
+                new MediaProperties(List.of(), 1024L, null, null, null, null, null, null, null);
         MovieStreamService service = new MovieStreamService(movieInfoRepository, props);
         MovieInfo wmv =
                 new MovieInfo(
@@ -136,6 +159,10 @@ class MovieStreamServiceTest {
                                 new MediaProperties.PathMapping(
                                         "\\\\192.168.1.50\\Vol2", tempDir.toString())),
                         1024L,
+                        null,
+                        null,
+                        null,
+                        null,
                         null,
                         null,
                         null);
@@ -198,7 +225,16 @@ class MovieStreamServiceTest {
     @Test
     void buildFfmpegCommandIncludesSeekOnlyWhenStartPositive() {
         MediaProperties props =
-                new MediaProperties(List.of(), 1024L, "/usr/bin/ffmpeg", "ultrafast", 25);
+                new MediaProperties(
+                        List.of(),
+                        1024L,
+                        "/usr/bin/ffmpeg",
+                        null,
+                        "ultrafast",
+                        25,
+                        null,
+                        null,
+                        null);
         MovieStreamService service = new MovieStreamService(movieInfoRepository, props);
         Path wmv = tempDir.resolve("clip.wmv");
 
@@ -227,8 +263,12 @@ class MovieStreamServiceTest {
                                         "\\\\192.168.1.50\\Vol2", tempDir.toString())),
                         1024L,
                         "/nonexistent-dir/missing-ffmpeg",
+                        null,
                         "veryfast",
-                        23);
+                        23,
+                        null,
+                        null,
+                        null);
         MovieStreamService service = new MovieStreamService(movieInfoRepository, props);
 
         MovieInfo txt =
@@ -261,7 +301,8 @@ class MovieStreamServiceTest {
     @Test
     void pipeProcessOutputStreamsBytesAndDestroysProcessOnNormalExitAndClientDisconnect()
             throws Exception {
-        MediaProperties props = new MediaProperties(List.of(), 1024L, null, null, null);
+        MediaProperties props =
+                new MediaProperties(List.of(), 1024L, null, null, null, null, null, null, null);
         MovieStreamService service = new MovieStreamService(movieInfoRepository, props);
 
         Process normalProcess = mock(Process.class);

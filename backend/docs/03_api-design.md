@@ -17,6 +17,9 @@
 | `GET` | `/api/v1/movies` | 動画一覧・複合検索（`movieinfo` LEFT JOIN `movie_stats`） | `200 OK` |
 | `GET` | `/api/v1/movies/{id}` | 動画詳細取得（主キー `id` 指定） | `200 OK` |
 | `GET` | `/api/v1/movies/{id}/stream` | 動画ストリーミング配信（`.mp4` / `.m4v`・HTTP `Range` シーク対応） | `206 Partial Content` |
+| `GET` | `/api/v1/movies/{id}/stream-info` | `ffprobe` による最適ストリーミング方式判定（`direct` / `hls-audio-only` / `hls-transcode` / `unsupported`） | `200 OK` |
+| `GET` | `/api/v1/movies/{id}/hls/{mode}/{start}/index.m3u8` | HLS プレイリスト配信（`audio`: 映像無劣化コピー＋音声 AAC / `full`: H.264+AAC 変換・iPad Safari / `hls.js` 対応） | `200 OK` |
+| `GET` | `/api/v1/movies/{id}/hls/{mode}/{start}/{segment}` | HLS セグメント（`seg_00000.ts` 等）配信 | `200 OK` |
 | `GET` | `/api/v1/movies/{id}/transcode` | 動画リアルタイム変換ストリーミング配信（`.wmv` / `.avi` 等・FFmpeg fMP4、`?start=<秒>` シーク対応） | `200 OK` |
 | `GET` | `/api/v1/movies/uid/{uid}` | 動画詳細取得（一意キー `uid` 指定） | `200 OK` |
 | `POST` | `/api/v1/movies` | 動画新規登録（`movieinfo` 作成） | `201 Created` |

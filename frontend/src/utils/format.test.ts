@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildMovieHlsUrl,
   buildMovieSearchQuery,
   buildMovieStreamUrl,
   buildMovieTranscodeUrl,
@@ -48,6 +49,12 @@ describe('stream helpers', () => {
     expect(buildMovieTranscodeUrl(42, 0, '/movies')).toBe('/movies/api/v1/movies/42/transcode');
     expect(buildMovieTranscodeUrl(42, 125.8, '/movies/')).toBe(
       '/movies/api/v1/movies/42/transcode?start=125',
+    );
+    expect(buildMovieHlsUrl(42, 'audio', 0, '/movies')).toBe(
+      '/movies/api/v1/movies/42/hls/audio/0/index.m3u8',
+    );
+    expect(buildMovieHlsUrl(42, 'full', 95.4, '/movies/')).toBe(
+      '/movies/api/v1/movies/42/hls/full/95/index.m3u8',
     );
     expect(isBrowserStreamablePath('\\\\192.168.1.50\\Vol2\\a.mp4')).toBe(true);
     expect(isBrowserStreamablePath('\\\\192.168.1.50\\Vol2\\a.M4V')).toBe(true);

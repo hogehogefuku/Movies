@@ -95,6 +95,17 @@ export interface SearchPreset {
   value: string;
 }
 
+export type StreamModeType = 'direct' | 'hls-audio-only' | 'hls-transcode' | 'unsupported';
+
+export interface MovieStreamInfo {
+  movieId: number;
+  mode: StreamModeType;
+  videoCodec: string | null;
+  audioCodec: string | null;
+  audioChannels: number | null;
+  reason: string;
+}
+
 export type MosaicPathFilter = 'all' | 'only' | 'exclude';
 
 export interface FilterFormState {

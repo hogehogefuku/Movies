@@ -34,6 +34,17 @@ export function buildMovieTranscodeUrl(
   return `${normalizedBase}/api/v1/movies/${movieId}/transcode${query}`;
 }
 
+export function buildMovieHlsUrl(
+  movieId: number,
+  mode: 'audio' | 'full',
+  startSeconds = 0,
+  baseUrl: string = DEFAULT_API_BASE,
+): string {
+  const normalizedBase = baseUrl.replace(/\/+$/, '');
+  const safeStart = Math.max(0, Math.floor(startSeconds));
+  return `${normalizedBase}/api/v1/movies/${movieId}/hls/${mode}/${safeStart}/index.m3u8`;
+}
+
 export function isBrowserStreamablePath(filePath: string | null | undefined): boolean {
   if (!filePath) {
     return false;

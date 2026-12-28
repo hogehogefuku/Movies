@@ -56,8 +56,12 @@ public class MovieStreamService {
                         "この動画形式はブラウザ直接ストリーミングに対応していません（.mp4 / .m4v のみ対応）。変換再生または VLC を利用してください。");
 
         Resource resource = new FileSystemResource(localPath);
-        ResourceRegion region = buildResourceRegion(resource, requestHeaders);
-        return new StreamResult(region, VIDEO_MP4);
+        List<HttpRange> ranges = requestHeaders != null ? requestHeaders.getRange() : List.of();
+        if (ranges.isEmpty()) {
+            return new StreamResult(resource, null, VIDEO_MP4);
+        }
+        ResourceRegion region = buildResourceRegion(resource, ranges.get(0));
+        return new StreamResult(resource, region, VIDEO_MP4);
     }
 
     @Transactional(readOnly = true)
@@ -169,7 +173,7 @@ public class MovieStreamService {
         }
     }
 
-    private Path resolveExistingVideoFile(
+    Path resolveExistingVideoFile(
             Long id, Set<String> allowedExtensions, String unsupportedMessage) {
         MovieInfo movie =
                 movieInfoRepository
@@ -228,7 +232,7 @@ public class MovieStreamService {
         throw new ResourceNotFoundException("動画パスに対応するメディアマウント設定が見つかりません。");
     }
 
-    private ResourceRegion buildResourceRegion(Resource resource, HttpHeaders headers) {
+    private ResourceRegion buildResourceRegion(Resource resource, HttpRange range) {
         long contentLength;
         try {
             contentLength = resource.contentLength();
@@ -239,16 +243,9 @@ public class MovieStreamService {
             return new ResourceRegion(resource, 0L, 0L);
         }
 
-        long chunkSize = mediaProperties.getChunkSizeBytes();
-        List<HttpRange> ranges = headers != null ? headers.getRange() : List.of();
-        if (ranges.isEmpty()) {
-            long rangeLength = Math.min(chunkSize, contentLength);
-            return new ResourceRegion(resource, 0L, rangeLength);
-        }
-        HttpRange range = ranges.get(0);
         long start = range.getRangeStart(contentLength);
         long end = range.getRangeEnd(contentLength);
-        long rangeLength = Math.min(chunkSize, end - start + 1L);
+        long rangeLength = Math.max(0L, end - start + 1L);
         return new ResourceRegion(resource, start, rangeLength);
     }
 
@@ -264,7 +261,11 @@ public class MovieStreamService {
         return value.substring(0, end);
     }
 
-    public record StreamResult(ResourceRegion region, MediaType contentType) {}
+    public record StreamResult(Resource resource, ResourceRegion region, MediaType contentType) {
+        public boolean isPartial() {
+            return region != null;
+        }
+    }
 
     public record TranscodeResult(StreamingResponseBody body, MediaType contentType) {}
 }

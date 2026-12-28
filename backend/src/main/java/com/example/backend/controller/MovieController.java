@@ -4,8 +4,10 @@ import com.example.backend.dto.MovieCreateRequest;
 import com.example.backend.dto.MovieResponse;
 import com.example.backend.dto.MovieSearchCriteria;
 import com.example.backend.dto.MovieStatsRequest;
+import com.example.backend.dto.MovieStreamInfoResponse;
 import com.example.backend.dto.MovieUpdateRequest;
 import com.example.backend.dto.PageResponse;
+import com.example.backend.service.MovieHlsService;
 import com.example.backend.service.MovieService;
 import com.example.backend.service.MovieStreamService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -18,10 +20,12 @@ import jakarta.validation.constraints.Size;
 import java.net.URI;
 import java.time.LocalDate;
 import java.util.List;
+import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.ResourceRegion;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,12 +45,21 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 @Tag(name = "Movies", description = "movieinfo（主）＋ movie_stats（LEFT JOIN）動画管理 REST API")
 public class MovieController {
 
+    private static final MediaType HLS_PLAYLIST_MEDIA_TYPE =
+            MediaType.valueOf("application/vnd.apple.mpegurl");
+    private static final MediaType HLS_SEGMENT_MEDIA_TYPE = MediaType.valueOf("video/mp2t");
+
     private final MovieService movieService;
     private final MovieStreamService movieStreamService;
+    private final MovieHlsService movieHlsService;
 
-    public MovieController(MovieService movieService, MovieStreamService movieStreamService) {
+    public MovieController(
+            MovieService movieService,
+            MovieStreamService movieStreamService,
+            MovieHlsService movieHlsService) {
         this.movieService = movieService;
         this.movieStreamService = movieStreamService;
+        this.movieHlsService = movieHlsService;
     }
 
     @GetMapping("/all")
@@ -98,15 +111,26 @@ public class MovieController {
         return ResponseEntity.ok(movieService.findById(id));
     }
 
-    @GetMapping("/{id}/stream")
-    @Operation(summary = "動画ストリーミング配信（.mp4 / .m4v・HTTP Range 対応）")
-    public ResponseEntity<ResourceRegion> stream(
+    @GetMapping(value = "/{id}/stream", headers = HttpHeaders.RANGE)
+    @Operation(summary = "動画ストリーミング配信（.mp4 / .m4v・HTTP Range 206 部分応答）")
+    public ResponseEntity<ResourceRegion> streamRange(
             @PathVariable("id") @Min(1) Long id, @RequestHeader HttpHeaders headers) {
         MovieStreamService.StreamResult result = movieStreamService.prepareStream(id, headers);
         return ResponseEntity.status(HttpStatus.PARTIAL_CONTENT)
                 .contentType(result.contentType())
                 .header(HttpHeaders.ACCEPT_RANGES, "bytes")
                 .body(result.region());
+    }
+
+    @GetMapping(value = "/{id}/stream", headers = "!" + HttpHeaders.RANGE)
+    @Operation(summary = "動画ストリーミング配信（.mp4 / .m4v・Range なし 200 全量応答）")
+    public ResponseEntity<Resource> streamFull(
+            @PathVariable("id") @Min(1) Long id, @RequestHeader HttpHeaders headers) {
+        MovieStreamService.StreamResult result = movieStreamService.prepareStream(id, headers);
+        return ResponseEntity.ok()
+                .contentType(result.contentType())
+                .header(HttpHeaders.ACCEPT_RANGES, "bytes")
+                .body(result.resource());
     }
 
     @GetMapping("/{id}/transcode")
@@ -120,6 +144,39 @@ public class MovieController {
                 .contentType(result.contentType())
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .body(result.body());
+    }
+
+    @GetMapping("/{id}/stream-info")
+    @Operation(summary = "動画の最適ストリーミング方式判定（ffprobe による iPad 音声互換判定）")
+    public ResponseEntity<MovieStreamInfoResponse> streamInfo(@PathVariable("id") @Min(1) Long id) {
+        return ResponseEntity.ok(movieHlsService.inspectStreamInfo(id));
+    }
+
+    @GetMapping("/{id}/hls/{mode}/{start}/index.m3u8")
+    @Operation(summary = "HLS プレイリスト配信（audio: 映像無劣化+音声AAC / full: 全面変換）")
+    public ResponseEntity<String> hlsPlaylist(
+            @PathVariable("id") @Min(1) Long id,
+            @PathVariable("mode") String mode,
+            @PathVariable("start") @Min(0) long startSeconds) {
+        String playlist = movieHlsService.getPlaylist(id, mode, startSeconds);
+        return ResponseEntity.ok()
+                .contentType(HLS_PLAYLIST_MEDIA_TYPE)
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(playlist);
+    }
+
+    @GetMapping("/{id}/hls/{mode}/{start}/{segment}")
+    @Operation(summary = "HLS セグメント（.ts）配信")
+    public ResponseEntity<Resource> hlsSegment(
+            @PathVariable("id") @Min(1) Long id,
+            @PathVariable("mode") String mode,
+            @PathVariable("start") @Min(0) long startSeconds,
+            @PathVariable("segment") String segment) {
+        Resource resource = movieHlsService.getSegment(id, mode, startSeconds, segment);
+        return ResponseEntity.ok()
+                .contentType(HLS_SEGMENT_MEDIA_TYPE)
+                .header(HttpHeaders.CACHE_CONTROL, "private, max-age=3600")
+                .body(resource);
     }
 
     @GetMapping("/uid/{uid}")
