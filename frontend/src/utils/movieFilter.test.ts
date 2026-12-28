@@ -189,11 +189,12 @@ describe('filterAndSortMovies', () => {
     ).not.toBeNull();
   });
 
-  it('filters by mosaicPathFilter using path containing モザイク破壊版', () => {
+  it('filters by mosaicPathFilter using path containing モザイク破壊', () => {
     const moviesWithPath: Movie[] = [
       { ...SAMPLE_MOVIES[0], path: '\\\\192.168.1.50\\Vol2\\モザイク破壊版\\demo1.mp4' },
-      { ...SAMPLE_MOVIES[1], path: '\\\\192.168.1.50\\Vol2\\normal\\demo2.mp4' },
-      { ...SAMPLE_MOVIES[2], path: null },
+      { ...SAMPLE_MOVIES[1], path: '\\\\192.168.1.50\\Vol2\\モザイク破壊\\demo2.mp4' },
+      { ...SAMPLE_MOVIES[2], path: '\\\\192.168.1.50\\Vol2\\normal\\demo3.mp4' },
+      { ...SAMPLE_MOVIES[2], id: 4, uid: 'u-4', path: null },
     ];
 
     expect(
@@ -203,7 +204,7 @@ describe('filterAndSortMovies', () => {
         'id',
         'asc',
       ).items.map((m) => m.id),
-    ).toEqual([1, 2, 3]);
+    ).toEqual([1, 2, 3, 4]);
 
     expect(
       filterAndSortMovies(
@@ -212,7 +213,7 @@ describe('filterAndSortMovies', () => {
         'id',
         'asc',
       ).items.map((m) => m.id),
-    ).toEqual([1]);
+    ).toEqual([1, 2]);
 
     expect(
       filterAndSortMovies(
@@ -221,7 +222,7 @@ describe('filterAndSortMovies', () => {
         'id',
         'asc',
       ).items.map((m) => m.id),
-    ).toEqual([2, 3]);
+    ).toEqual([3, 4]);
   });
 
   it('sorts by accessCount and title', () => {

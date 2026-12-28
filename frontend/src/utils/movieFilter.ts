@@ -1,6 +1,6 @@
 import type { FilterFormState, Movie, SortDirection, SortField } from '../types/movie';
 
-const MOSAIC_PATH_KEYWORD = 'モザイク破壊版';
+const MOSAIC_PATH_KEYWORD = 'モザイク破壊';
 
 export interface FilterResult {
   items: Movie[];
