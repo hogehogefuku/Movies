@@ -27,6 +27,12 @@
 | `DELETE` | `/api/v1/movies/{id}` | 動画削除（紐づく `movie_stats` も同一トランザクションで削除） | `204 No Content` |
 | `PUT` | `/api/v1/movies/{uid}/stats` | 動画統計情報更新（`movie_stats` UPSERT） | `200 OK` |
 | `POST` | `/api/v1/movies/{uid}/access` | 動画アクセス回数インクリメント（`+1`、未作成なら `1` で作成） | `200 OK` |
+| `GET` | `/api/v1/pictures/all` | 静止画作品全件一括取得（`picture_info` LEFT JOIN `picture_stats`） | `200 OK` |
+| `GET` | `/api/v1/pictures/{id}/pages` | 静止画作品のページ一覧取得（`startPage`〜`endPage`、`?includeAll=true` で全ページ） | `200 OK` |
+| `PUT` | `/api/v1/pictures/{uid}/stats` | 静止画統計・範囲設定更新（作者名・お気に入り・キーワード・開始/終了ページ UPSERT） | `200 OK` |
+| `POST` | `/api/v1/pictures/{uid}/access` | 静止画アクセス回数インクリメント（`+1`） | `200 OK` |
+| `GET` | `/api/v1/pictures/browse` | NAS 静止画フォルダ内のサブフォルダ・画像一覧取得（`?path=` 相対パス） | `200 OK` |
+| `GET` | `/api/v1/pictures/file` | NAS 静止画ファイル配信（`?path=`、`?thumb=true` で縮小サムネイル生成） | `200 OK` |
 | `GET` | `/actuator/health` | ヘルスチェック | `200 OK` |
 
 ---

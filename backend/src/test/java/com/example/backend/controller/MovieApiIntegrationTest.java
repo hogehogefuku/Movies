@@ -12,11 +12,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.example.backend.entity.PictureInfo;
 import com.example.backend.repository.MovieInfoRepository;
 import com.example.backend.repository.MovieStatsRepository;
+import com.example.backend.repository.PictureInfoRepository;
+import com.example.backend.repository.PictureStatsRepository;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -54,6 +58,7 @@ class MovieApiIntegrationTest {
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
         registry.add("app.media.path-mappings[0].unc-prefix", () -> "\\\\192.168.1.50\\Vol2");
         registry.add("app.media.path-mappings[0].local-dir", () -> mediaTempDir.toString());
+        registry.add("app.media.pictures-root", () -> mediaTempDir.resolve("Pictures").toString());
     }
 
     @Autowired private MockMvc mockMvc;
@@ -61,6 +66,10 @@ class MovieApiIntegrationTest {
     @Autowired private MovieInfoRepository movieInfoRepository;
 
     @Autowired private MovieStatsRepository movieStatsRepository;
+
+    @Autowired private PictureInfoRepository pictureInfoRepository;
+
+    @Autowired private PictureStatsRepository pictureStatsRepository;
 
     @Autowired private JsonMapper jsonMapper;
 
@@ -396,5 +405,76 @@ class MovieApiIntegrationTest {
         mockMvc.perform(get("/api/v1/movies/{id}/hls/audio/0/seg_00000.ts", mp4Id))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+    }
+
+    @Test
+    void pictureEndpointsBrowseFoldersAndServeImagesSecurely() throws Exception {
+        Path picturesRoot = mediaTempDir.resolve("Pictures");
+        Path albumDir = picturesRoot.resolve("AlbumA");
+        Files.createDirectories(albumDir);
+        Files.write(albumDir.resolve("photo1.jpg"), new byte[] {(byte) 0xFF, (byte) 0xD8, 0x00});
+        Files.write(picturesRoot.resolve("root.png"), new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47});
+
+        mockMvc.perform(get("/api/v1/pictures/browse"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentPath").value(""))
+                .andExpect(jsonPath("$.folders[0].name").value("AlbumA"))
+                .andExpect(jsonPath("$.folders[0].imageCount").value(1))
+                .andExpect(jsonPath("$.folders[0].coverImagePath").value("AlbumA/photo1.jpg"))
+                .andExpect(jsonPath("$.images[0].name").value("root.png"));
+
+        mockMvc.perform(get("/api/v1/pictures/file").param("path", "AlbumA/photo1.jpg"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_JPEG));
+
+        mockMvc.perform(get("/api/v1/pictures/browse").param("path", "../secret"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+
+        // DB-backed picture catalog + stats (author, favorite, start/end pages) + access count
+        Files.write(albumDir.resolve("photo2.jpg"), new byte[] {(byte) 0xFF, (byte) 0xD8, 0x01});
+        Files.write(albumDir.resolve("photo3.jpg"), new byte[] {(byte) 0xFF, (byte) 0xD8, 0x02});
+        pictureStatsRepository.deleteAll();
+        pictureInfoRepository.deleteAll();
+        PictureInfo savedPic =
+                pictureInfoRepository.save(
+                        new PictureInfo(
+                                "pic-uid-1",
+                                "AlbumA",
+                                "\\\\192.168.1.50\\Vol1\\Pictures\\AlbumA",
+                                "AlbumA",
+                                "AlbumA/photo1.jpg",
+                                3,
+                                LocalDate.of(2026, 12, 28)));
+
+        mockMvc.perform(get("/api/v1/pictures/all"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].uid").value("pic-uid-1"))
+                .andExpect(jsonPath("$[0].startPage").value(1));
+
+        mockMvc.perform(
+                        put("/api/v1/pictures/{uid}/stats", "pic-uid-1")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"author\":\"AuthorA\",\"favoriteLevel\":4,"
+                                            + "\"keywords\":\"art\",\"startPage\":2,\"endPage\":3}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.author").value("AuthorA"))
+                .andExpect(jsonPath("$.favoriteLevel").value(4))
+                .andExpect(jsonPath("$.startPage").value(2))
+                .andExpect(jsonPath("$.endPage").value(3))
+                .andExpect(jsonPath("$.coverImage").value("AlbumA/photo2.jpg"));
+
+        mockMvc.perform(get("/api/v1/pictures/{id}/pages", savedPic.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalPages").value(3))
+                .andExpect(jsonPath("$.pages.length()").value(2))
+                .andExpect(jsonPath("$.pages[0].pageNumber").value(2))
+                .andExpect(jsonPath("$.pages[1].pageNumber").value(3));
+
+        mockMvc.perform(post("/api/v1/pictures/{uid}/access", "pic-uid-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessCount").value(1));
     }
 }

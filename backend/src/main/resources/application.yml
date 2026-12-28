@@ -47,6 +47,8 @@ app:
     hls-cache-dir: ${MEDIA_HLS_CACHE_DIR:}
     hls-segment-seconds: ${MEDIA_HLS_SEGMENT_SECONDS:4}
     hls-session-ttl-minutes: ${MEDIA_HLS_SESSION_TTL_MINUTES:30}
+    pictures-root: ${MEDIA_PICTURES_ROOT://192.168.1.50/Vol1/Pictures}
+    picture-thumbnail-max-size: ${MEDIA_PICTURE_THUMBNAIL_MAX_SIZE:480}
     path-mappings:
       - unc-prefix: "\\\\192.168.1.50\\Vol1"
         local-dir: ${MEDIA_VOL1_DIR:/media/vol1}

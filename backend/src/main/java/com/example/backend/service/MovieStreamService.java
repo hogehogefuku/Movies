@@ -205,6 +205,40 @@ public class MovieStreamService {
         throw new UnsupportedMediaFormatException(message);
     }
 
+    Path resolveDirectoryPath(String rawDir) {
+        String normalizedInput = trimTrailingSlash(normalizeSlashes(rawDir.trim()));
+        String lowerInput = normalizedInput.toLowerCase(Locale.ROOT);
+
+        for (MediaProperties.PathMapping mapping : mediaProperties.getPathMappings()) {
+            if (mapping.uncPrefix() == null
+                    || mapping.uncPrefix().isBlank()
+                    || mapping.localDir() == null
+                    || mapping.localDir().isBlank()) {
+                continue;
+            }
+            String sourcePrefix = trimTrailingSlash(normalizeSlashes(mapping.uncPrefix().trim()));
+            String lowerPrefix = sourcePrefix.toLowerCase(Locale.ROOT);
+            Path baseDir = Path.of(mapping.localDir().trim()).toAbsolutePath().normalize();
+            if (lowerInput.equals(lowerPrefix)) {
+                return baseDir;
+            }
+            if (lowerInput.startsWith(lowerPrefix + "/")) {
+                String relative = normalizedInput.substring(sourcePrefix.length() + 1);
+                Path resolved = baseDir.resolve(relative).normalize();
+                if (!resolved.startsWith(baseDir)) {
+                    throw new ResourceNotFoundException("不正なフォルダパスです。");
+                }
+                return resolved;
+            }
+        }
+
+        Path direct = Path.of(rawDir.trim()).toAbsolutePath().normalize();
+        if (Files.isDirectory(direct)) {
+            return direct;
+        }
+        throw new ResourceNotFoundException("静止画フォルダのマウント設定またはパスが見つかりません。");
+    }
+
     Path resolveLocalPath(String rawPath) {
         String normalizedInput = normalizeSlashes(rawPath.trim());
         String lowerInput = normalizedInput.toLowerCase(Locale.ROOT);

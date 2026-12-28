@@ -3,19 +3,23 @@ import {
   CheckCircle2,
   Database,
   Film,
+  Image as ImageIcon,
   LayoutGrid,
   Loader2,
   RefreshCw,
+  Settings,
   Table as TableIcon,
 } from 'lucide-react';
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ApiError, movieApi } from './api/movieApi';
+import { AdminPlaceholderView } from './components/AdminPlaceholderView';
 import { MovieCards } from './components/MovieCards';
 import { MovieDetailView } from './components/MovieDetailView';
 import { MovieFormModal } from './components/MovieFormModal';
 import { MovieStatsModal } from './components/MovieStatsModal';
 import { MovieTable } from './components/MovieTable';
 import { Pagination } from './components/Pagination';
+import { PictureCatalogView } from './components/PictureCatalogView';
 import { SearchFilterBar } from './components/SearchFilterBar';
 import {
   INITIAL_FILTER_STATE,
@@ -32,6 +36,35 @@ import { buildVlcLaunchUrl } from './utils/format';
 import { filterAndSortMovies } from './utils/movieFilter';
 
 type ViewMode = 'table' | 'card';
+type AppSection = 'videos' | 'images' | 'admin';
+
+interface ParsedHashRoute {
+  section: AppSection;
+  imagePath: string;
+}
+
+function parseHashRoute(rawHash: string): ParsedHashRoute {
+  const cleaned = rawHash.replace(/^#\/?/, '');
+  const [routePart, queryPart] = cleaned.split('?');
+  if (routePart === 'images') {
+    const sp = new URLSearchParams(queryPart ?? '');
+    return { section: 'images', imagePath: sp.get('path') ?? '' };
+  }
+  if (routePart === 'admin') {
+    return { section: 'admin', imagePath: '' };
+  }
+  return { section: 'videos', imagePath: '' };
+}
+
+function buildHashRoute(section: AppSection, imagePath = ''): string {
+  if (section === 'images') {
+    return imagePath ? `#/images?path=${encodeURIComponent(imagePath)}` : '#/images';
+  }
+  if (section === 'admin') {
+    return '#/admin';
+  }
+  return '#/videos';
+}
 
 interface ToastState {
   type: 'success' | 'error';
@@ -39,6 +72,9 @@ interface ToastState {
 }
 
 export default function App() {
+  const initialRoute = useMemo(() => parseHashRoute(window.location.hash), []);
+  const [section, setSection] = useState<AppSection>(initialRoute.section);
+  const [imagePath, setImagePath] = useState<string>(initialRoute.imagePath);
   const [viewMode, setViewMode] = useState<ViewMode>('card');
   const [filters, setFilters] = useState<FilterFormState>(INITIAL_FILTER_STATE);
   const deferredFilters = useDeferredValue(filters);
@@ -68,6 +104,30 @@ export default function App() {
 
   const showToast = useCallback((type: 'success' | 'error', message: string) => {
     setToast({ type, message });
+  }, []);
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      const next = parseHashRoute(window.location.hash);
+      setSection(next.section);
+      setImagePath(next.imagePath);
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  const navigateSection = useCallback((nextSection: AppSection, nextImagePath = '') => {
+    const targetHash = buildHashRoute(nextSection, nextImagePath);
+    if (window.location.hash !== targetHash) {
+      window.location.hash = targetHash;
+    }
+    setSection(nextSection);
+    if (nextSection === 'images') {
+      setImagePath(nextImagePath);
+    }
+    if (nextSection !== 'videos') {
+      setSelectedMovieId(null);
+    }
   }, []);
 
   useEffect(() => {
@@ -293,79 +353,153 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      {/* Header */}
+      {/* Header (Layout A: Top Tabs + Right Admin Button) */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
-          <button
-            type="button"
-            onClick={() => setSelectedMovieId(null)}
-            className="flex items-center gap-2.5 text-left"
-          >
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
-              <Film className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold tracking-tight text-slate-900">Movies Manager</h1>
-              <p className="flex items-center gap-1.5 text-xs text-slate-500">
-                <Database className="h-3 w-3 text-emerald-600" />
-                {initialized
-                  ? `キャッシュ ${allMovies.length.toLocaleString()} 件中 ${totalElements.toLocaleString()} 件表示（即時検索・DBアクセスなし）`
-                  : '全件データを読み込み中...'}
-              </p>
-            </div>
-          </button>
-
-          <div className="flex items-center gap-2">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex flex-wrap items-center gap-4">
             <button
               type="button"
-              disabled={loading}
-              onClick={() => void loadAllMovies(true)}
-              title="DB から最新データを再読込"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+              onClick={() => {
+                navigateSection('videos');
+                setSelectedMovieId(null);
+              }}
+              className="flex items-center gap-2.5 text-left"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              DB再読込
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
+                <Film className="h-5 w-5" />
+              </div>
+              <div>
+                <h1 className="text-base font-bold tracking-tight text-slate-900 sm:text-lg">
+                  Media Manager
+                </h1>
+                <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                  {section === 'videos' ? (
+                    <>
+                      <Database className="h-3 w-3 text-emerald-600" />
+                      {initialized
+                        ? `動画 ${allMovies.length.toLocaleString()} 件中 ${totalElements.toLocaleString()} 件表示`
+                        : '全件データを読み込み中...'}
+                    </>
+                  ) : section === 'images' ? (
+                    'NAS 静止画ビューア（Vol1/Pictures）'
+                  ) : (
+                    'システム・データ管理'
+                  )}
+                </p>
+              </div>
             </button>
 
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+            <nav
+              aria-label="メインメニュー"
+              className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5"
+            >
               <button
                 type="button"
                 onClick={() => {
-                  setViewMode('table');
+                  navigateSection('videos');
                   setSelectedMovieId(null);
                 }}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
-                  viewMode === 'table' && selectedMovie === null
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                  section === 'videos'
                     ? 'bg-white text-indigo-700 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <TableIcon className="h-3.5 w-3.5" />
-                テーブル
+                <Film className="h-3.5 w-3.5" />
+                動画
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setViewMode('card');
-                  setSelectedMovieId(null);
-                }}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
-                  viewMode === 'card' && selectedMovie === null
+                onClick={() => navigateSection('images', imagePath)}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                  section === 'images'
                     ? 'bg-white text-indigo-700 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <LayoutGrid className="h-3.5 w-3.5" />
-                カード
+                <ImageIcon className="h-3.5 w-3.5" />
+                静止画
               </button>
-            </div>
+            </nav>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {section === 'videos' && (
+              <>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void loadAllMovies(true)}
+                  title="DB から最新データを再読込"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+                  DB再読込
+                </button>
+
+                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewMode('table');
+                      setSelectedMovieId(null);
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+                      viewMode === 'table' && selectedMovie === null
+                        ? 'bg-white text-indigo-700 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <TableIcon className="h-3.5 w-3.5" />
+                    テーブル
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewMode('card');
+                      setSelectedMovieId(null);
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+                      viewMode === 'card' && selectedMovie === null
+                        ? 'bg-white text-indigo-700 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                    カード
+                  </button>
+                </div>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() => navigateSection('admin')}
+              title="管理者メニュー"
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                section === 'admin'
+                  ? 'border-slate-800 bg-slate-800 text-white shadow-xs'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+              }`}
+            >
+              <Settings className="h-3.5 w-3.5" />
+              管理
+            </button>
           </div>
         </div>
       </header>
 
       {/* Main */}
       <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-6 sm:px-6">
-        {selectedMovie ? (
+        {section === 'images' ? (
+          <PictureCatalogView
+            folderPath={imagePath}
+            onNavigateFolderPath={(nextPath) => navigateSection('images', nextPath)}
+            onNotify={showToast}
+          />
+        ) : section === 'admin' ? (
+          <AdminPlaceholderView onBackToVideos={() => navigateSection('videos')} />
+        ) : selectedMovie ? (
           <MovieDetailView
             movie={selectedMovie}
             busyUid={busyUid}

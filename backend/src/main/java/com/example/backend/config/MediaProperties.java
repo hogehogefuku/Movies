@@ -13,6 +13,8 @@ public class MediaProperties {
     private static final int DEFAULT_FFMPEG_CRF = 23;
     private static final int DEFAULT_HLS_SEGMENT_SECONDS = 4;
     private static final int DEFAULT_HLS_SESSION_TTL_MINUTES = 30;
+    private static final String DEFAULT_PICTURES_ROOT = "\\\\192.168.1.50\\Vol1\\Pictures";
+    private static final int DEFAULT_PICTURE_THUMBNAIL_MAX_SIZE = 480;
 
     private final List<PathMapping> pathMappings;
     private final long chunkSizeBytes;
@@ -23,6 +25,8 @@ public class MediaProperties {
     private final String hlsCacheDir;
     private final int hlsSegmentSeconds;
     private final int hlsSessionTtlMinutes;
+    private final String picturesRoot;
+    private final int pictureThumbnailMaxSize;
 
     public MediaProperties(
             List<PathMapping> pathMappings,
@@ -33,7 +37,9 @@ public class MediaProperties {
             Integer ffmpegCrf,
             String hlsCacheDir,
             Integer hlsSegmentSeconds,
-            Integer hlsSessionTtlMinutes) {
+            Integer hlsSessionTtlMinutes,
+            String picturesRoot,
+            Integer pictureThumbnailMaxSize) {
         this.pathMappings = pathMappings == null ? List.of() : List.copyOf(pathMappings);
         this.chunkSizeBytes =
                 (chunkSizeBytes == null || chunkSizeBytes <= 0)
@@ -67,6 +73,16 @@ public class MediaProperties {
                 (hlsSessionTtlMinutes == null || hlsSessionTtlMinutes < 1)
                         ? DEFAULT_HLS_SESSION_TTL_MINUTES
                         : hlsSessionTtlMinutes;
+        this.picturesRoot =
+                (picturesRoot == null || picturesRoot.isBlank())
+                        ? DEFAULT_PICTURES_ROOT
+                        : picturesRoot.trim();
+        this.pictureThumbnailMaxSize =
+                (pictureThumbnailMaxSize == null
+                                || pictureThumbnailMaxSize < 120
+                                || pictureThumbnailMaxSize > 1600)
+                        ? DEFAULT_PICTURE_THUMBNAIL_MAX_SIZE
+                        : pictureThumbnailMaxSize;
     }
 
     static String deriveFfprobePath(String ffmpegExecutable) {
@@ -115,6 +131,14 @@ public class MediaProperties {
 
     public int getHlsSessionTtlMinutes() {
         return hlsSessionTtlMinutes;
+    }
+
+    public String getPicturesRoot() {
+        return picturesRoot;
+    }
+
+    public int getPictureThumbnailMaxSize() {
+        return pictureThumbnailMaxSize;
     }
 
     public record PathMapping(String uncPrefix, String localDir) {}

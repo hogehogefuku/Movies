@@ -53,12 +53,24 @@ class MovieHlsServiceTest {
                         null,
                         null,
                         null,
+                        null,
+                        null,
                         null);
         assertThat(winProps.getFfprobePath()).isEqualTo("C:\\app\\ffmpeg\\bin\\ffprobe.exe");
 
         MediaProperties unixProps =
                 new MediaProperties(
-                        List.of(), null, "/usr/bin/ffmpeg", null, null, null, null, null, null);
+                        List.of(),
+                        null,
+                        "/usr/bin/ffmpeg",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null);
         assertThat(unixProps.getFfprobePath()).isEqualTo("/usr/bin/ffprobe");
 
         MediaProperties customProps =
@@ -67,6 +79,8 @@ class MovieHlsServiceTest {
                         null,
                         "/opt/custom-encoder",
                         "/opt/custom-probe",
+                        null,
+                        null,
                         null,
                         null,
                         null,
@@ -244,7 +258,9 @@ class MovieHlsServiceTest {
                         23,
                         cacheDir.toString(),
                         4,
-                        30);
+                        30,
+                        null,
+                        null);
         MovieStreamService streamService = new MovieStreamService(movieInfoRepository, props);
         MovieHlsService hlsService =
                 new MovieHlsService(movieInfoRepository, streamService, props, FIXED_CLOCK);
@@ -327,6 +343,8 @@ class MovieHlsServiceTest {
                 23,
                 tempDir.resolve("hls-cache").toString(),
                 4,
-                30);
+                30,
+                null,
+                null);
     }
 }
