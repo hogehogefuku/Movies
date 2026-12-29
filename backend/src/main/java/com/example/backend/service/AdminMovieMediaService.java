@@ -59,7 +59,7 @@ public class AdminMovieMediaService {
     private static final Set<String> THUMBNAIL_EXTENSIONS =
             Set.of("mp4", "avi", "m4v", "wmv", "dcv");
     private static final Set<String> IGNORED_DIRS =
-            Set.of("@eadir", "#recycle", ".git", "__pycache__", "__macosx");
+            Set.of("@eadir", "#recycle", ".git", "__pycache__", "__macosx", "_trash");
     private static final int GRID_COLS = 3;
     private static final int GRID_ROWS = 10;
     private static final int TOTAL_GRID_IMAGES = GRID_COLS * GRID_ROWS;

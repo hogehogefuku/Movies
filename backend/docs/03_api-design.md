@@ -49,6 +49,9 @@
 | `POST` | `/api/v1/admin/jobs/movies-register-and-thumbnails` | 動画 DB 登録 → 不足サムネイル自動生成ワンクリックジョブ開始 | `202 Accepted` |
 | `GET` | `/api/v1/search-presets` | 動画検索 TIPS（定型検索プリセット）一覧取得 | `200 OK` |
 | `PUT` | `/api/v1/admin/search-presets` | 動画検索 TIPS（定型検索プリセット）一括更新・並び替え保存 | `200 OK` |
+| `POST` | `/api/v1/admin/jobs/movies-duplicate-scan` | 重複動画スキャンジョブ開始（`duration-thumbnail` / `thumbnail-all` / `code-title` / `duration-only`） | `202 Accepted` |
+| `GET` | `/api/v1/admin/duplicates/latest` | 直近の重複動画スキャン結果（グループ一覧）取得 | `200 OK` |
+| `POST` | `/api/v1/admin/duplicates/trash` | 重複動画をボリューム内 `_TRASH` へ退避＋DB・サムネイル削除（残す動画への統計引き継ぎ対応） | `200 OK` |
 | `GET` | `/actuator/health` | ヘルスチェック | `200 OK` |
 
 ---

@@ -67,20 +67,26 @@
    - 「アカウント」を選択し、`.100` サーバーに普段ログインしている Windows アカウントとパスワードを設定して OK
    - サービスを再起動（右クリック → 再起動）
 
-> **次回以降のバックエンド更新手順**
-> 1. 開発 PC で `.\deploy\deploy-backend.ps1` を実行（稼働中でも自動で `backend-api.new.jar` として配置）
-> 2. `.100` サーバーで `C:\app\movies-api\restart-movies-service.bat` を「管理者として実行」（サービス停止 → 新 JAR 差し替え → サービス起動を自動実行）
+> **完全リモート自動反映（おすすめ・初回 1 回だけ `.100` で登録）**
+> 1. 開発 PC で一度 `.\deploy\deploy-all.bat` を実行すると、`.100` の `C:\app\movies-api\` に自動反映用スクリプトが配置されます。
+> 2. `.100` サーバー上で **`C:\app\movies-api\install-auto-deploy-task.bat`** を **1 回だけ「管理者として実行」**します（Windows タスクスケジューラ `MoviesApiAutoDeploy` が SYSTEM 権限で登録されます）。
+> 3. **次回以降は `.100` サーバーに触る必要はありません！** 開発 PC で **`deploy\deploy-all.bat`** をダブルクリック（または `.\deploy\deploy-all.bat` 実行）するだけで、フロント配置・JAR ビルド＆配置・`.100` でのサービス自動再起動・ヘルスチェック確認まで全自動で完了します。
+>    - 解除したい場合は `.100` で `uninstall-auto-deploy-task.bat` を管理者実行してください。
 
 ---
 
 ## 普段の更新（ワンコマンドデプロイ）
 
-- **フロントエンドだけ更新したいとき**（一番多いケース・サーバー側操作不要）：
+- **フロント＋バックエンドまとめて全自動デプロイ（一番カンタン）**：
   ```powershell
-  .\deploy\deploy-frontend.ps1
+  .\deploy\deploy-all.bat
   ```
-- **バックエンドも更新したいとき**：
+  （エクスプローラーから `c:\Source\deploy\deploy-all.bat` をダブルクリックでも OK）
+- **フロントエンドだけ更新したいとき**：
   ```powershell
-  .\deploy\deploy-backend.ps1
+  powershell -ExecutionPolicy Bypass -File .\deploy\deploy-frontend.ps1
   ```
-  配置後、`192.168.1.100` 側で `start-movies-api.bat`（またはサービス）を再起動すると新しい JAR に自動切り替えされます。
+- **バックエンドだけ更新したいとき**：
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\deploy\deploy-backend.ps1
+  ```

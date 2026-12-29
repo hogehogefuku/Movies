@@ -73,7 +73,7 @@ public class AdminMaintenanceService {
             Set.of("jpg", "jpeg", "png", "webp", "gif", "bmp");
     private static final Set<String> MOVIE_EXTENSIONS = Set.of("mp4", "avi", "m4v", "wmv");
     private static final Set<String> IGNORED_DIRS =
-            Set.of("@eadir", "#recycle", ".git", "__pycache__", "__macosx");
+            Set.of("@eadir", "#recycle", ".git", "__pycache__", "__macosx", "_trash");
     private static final Set<String> IGNORED_FILES =
             Set.of("thumbs.db", "desktop.ini", ".ds_store");
 

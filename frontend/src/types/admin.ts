@@ -97,3 +97,66 @@ export interface CleanupUnregisteredFilePreview {
   path: string;
   uid: string;
 }
+
+export type DuplicateScanMode =
+  | 'duration-thumbnail'
+  | 'thumbnail-all'
+  | 'code-title'
+  | 'duration-only';
+
+export interface DuplicateScanRequest {
+  mode: DuplicateScanMode;
+  durationToleranceSec?: number;
+  minSimilarityPercent?: number;
+  minDurationSec?: number;
+  excludeMosaicPairs?: boolean;
+  maxGroups?: number;
+}
+
+export interface DuplicateMovieItem {
+  id: number;
+  uid: string;
+  title: string;
+  path: string | null;
+  extension: string;
+  mosaicRemoval: boolean;
+  duration: number | null;
+  createdate: string | null;
+  accessCount: number;
+  favoriteLevel: number;
+  keywords: string | null;
+  fileSizeBytes: number | null;
+  hasThumbnail: boolean;
+}
+
+export interface DuplicateGroup {
+  groupKey: string;
+  reasonLabel: string;
+  similarityPercent: number | null;
+  movies: DuplicateMovieItem[];
+}
+
+export interface DuplicateScanResult {
+  mode: DuplicateScanMode | null;
+  scannedAt: string | null;
+  totalMoviesScanned: number;
+  hashedThumbnailCount: number;
+  totalGroupCount: number;
+  returnedGroupCount: number;
+  groups: DuplicateGroup[];
+}
+
+export interface DuplicateTrashRequest {
+  targetMovieId: number;
+  mergeIntoMovieId?: number | null;
+}
+
+export interface DuplicateTrashResponse {
+  deletedMovieId: number;
+  deletedUid: string;
+  fileAction: 'MOVED_TO_TRASH' | 'NOT_FOUND';
+  trashedPath: string | null;
+  thumbnailDeleted: boolean;
+  statsMerged: boolean;
+  mergedIntoMovieId: number | null;
+}

@@ -2,6 +2,10 @@ package com.example.backend.controller;
 
 import com.example.backend.dto.AdminJobResponse;
 import com.example.backend.dto.AdminStatusResponse;
+import com.example.backend.dto.DuplicateScanRequest;
+import com.example.backend.dto.DuplicateScanResultResponse;
+import com.example.backend.dto.DuplicateTrashRequest;
+import com.example.backend.dto.DuplicateTrashResponse;
 import com.example.backend.dto.MovieCleanupExecuteResponse;
 import com.example.backend.dto.MovieRegisterJobRequest;
 import com.example.backend.dto.PictureRegisterJobRequest;
@@ -10,6 +14,7 @@ import com.example.backend.dto.SearchPresetUpdateRequest;
 import com.example.backend.dto.ThumbnailDeleteOrphansResponse;
 import com.example.backend.dto.ThumbnailDiffResponse;
 import com.example.backend.dto.ThumbnailGenerateJobRequest;
+import com.example.backend.service.AdminDuplicateMovieService;
 import com.example.backend.service.AdminJobService;
 import com.example.backend.service.AdminMaintenanceService;
 import com.example.backend.service.AdminMovieMediaService;
@@ -36,16 +41,19 @@ public class AdminController {
     private final AdminJobService adminJobService;
     private final AdminMaintenanceService adminMaintenanceService;
     private final AdminMovieMediaService adminMovieMediaService;
+    private final AdminDuplicateMovieService adminDuplicateMovieService;
     private final SearchPresetService searchPresetService;
 
     public AdminController(
             AdminJobService adminJobService,
             AdminMaintenanceService adminMaintenanceService,
             AdminMovieMediaService adminMovieMediaService,
+            AdminDuplicateMovieService adminDuplicateMovieService,
             SearchPresetService searchPresetService) {
         this.adminJobService = adminJobService;
         this.adminMaintenanceService = adminMaintenanceService;
         this.adminMovieMediaService = adminMovieMediaService;
+        this.adminDuplicateMovieService = adminDuplicateMovieService;
         this.searchPresetService = searchPresetService;
     }
 
@@ -134,5 +142,23 @@ public class AdminController {
     public List<SearchPresetItem> updateSearchPresets(
             @Valid @RequestBody SearchPresetUpdateRequest request) {
         return searchPresetService.savePresets(request.items());
+    }
+
+    @PostMapping("/jobs/movies-duplicate-scan")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public AdminJobResponse startDuplicateScanJob(
+            @Valid @RequestBody(required = false) DuplicateScanRequest request) {
+        return adminDuplicateMovieService.startDuplicateScanJob(request);
+    }
+
+    @GetMapping("/duplicates/latest")
+    public DuplicateScanResultResponse getLatestDuplicateScanResult() {
+        return adminDuplicateMovieService.getLatestResult();
+    }
+
+    @PostMapping("/duplicates/trash")
+    public DuplicateTrashResponse trashDuplicateMovie(
+            @Valid @RequestBody DuplicateTrashRequest request) {
+        return adminDuplicateMovieService.trashDuplicateMovie(request);
     }
 }

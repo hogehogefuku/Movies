@@ -584,6 +584,105 @@ class MovieApiIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.length()").value(2))
                     .andExpect(jsonPath("$[1].label").value("テスト2"));
+
+            mockMvc.perform(get("/api/v1/admin/duplicates/latest"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.groups").isArray());
+
+            MvcResult dupResult =
+                    mockMvc.perform(
+                                    post("/api/v1/admin/jobs/movies-duplicate-scan")
+                                            .contentType(MediaType.APPLICATION_JSON)
+                                            .content("{\"mode\":\"code-title\"}"))
+                            .andExpect(status().isAccepted())
+                            .andExpect(jsonPath("$.type").value("movies-duplicate-scan"))
+                            .andReturn();
+            String dupJobId =
+                    jsonMapper
+                            .readTree(dupResult.getResponse().getContentAsString())
+                            .get("jobId")
+                            .asString();
+            String dupStatus = "RUNNING";
+            for (int i = 0; i < 100 && "RUNNING".equals(dupStatus); i++) {
+                MvcResult poll =
+                        mockMvc.perform(get("/api/v1/admin/jobs/{jobId}", dupJobId))
+                                .andExpect(status().isOk())
+                                .andReturn();
+                dupStatus =
+                        jsonMapper
+                                .readTree(poll.getResponse().getContentAsString())
+                                .get("status")
+                                .asString();
+                Thread.sleep(20L);
+            }
+            assertThat(dupStatus).isEqualTo("COMPLETED");
+
+            // End-to-end duplicate trash with stats merge
+            Path trashSourceFile = mediaTempDir.resolve("dup-trash.wmv");
+            Files.writeString(trashSourceFile, "trash-video");
+            Path trashThumb = thumbsDir.resolve("dup-del-uid.jpg");
+            Files.writeString(trashThumb, "thumb-bytes");
+            MvcResult keepRes =
+                    mockMvc.perform(
+                                    post("/api/v1/movies")
+                                            .contentType(MediaType.APPLICATION_JSON)
+                                            .content(
+                                                    "{\"uid\":\"dup-keep-uid\",\"title\":\"BKD-999.mp4\","
+                                                        + "\"path\":\"\\\\\\\\192.168.1.50\\\\Vol2\\\\keep.mp4\","
+                                                        + "\"duration\":3600}"))
+                            .andExpect(status().isCreated())
+                            .andReturn();
+            long keepId =
+                    jsonMapper
+                            .readTree(keepRes.getResponse().getContentAsString())
+                            .get("id")
+                            .asLong();
+
+            MvcResult delRes =
+                    mockMvc.perform(
+                                    post("/api/v1/movies")
+                                            .contentType(MediaType.APPLICATION_JSON)
+                                            .content(
+                                                    "{\"uid\":\"dup-del-uid\",\"title\":\"BKD-999.wmv\","
+                                                        + "\"path\":\"\\\\\\\\192.168.1.50\\\\Vol2\\\\dup-trash.wmv\","
+                                                        + "\"duration\":3600}"))
+                            .andExpect(status().isCreated())
+                            .andReturn();
+            long delId =
+                    jsonMapper
+                            .readTree(delRes.getResponse().getContentAsString())
+                            .get("id")
+                            .asLong();
+
+            mockMvc.perform(
+                            put("/api/v1/movies/{uid}/stats", "dup-del-uid")
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(
+                                            "{\"accessCount\":7,\"favoriteLevel\":5,"
+                                                    + "\"keywords\":\"fav\"}"))
+                    .andExpect(status().isOk());
+
+            mockMvc.perform(
+                            post("/api/v1/admin/duplicates/trash")
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(
+                                            "{\"targetMovieId\":"
+                                                    + delId
+                                                    + ",\"mergeIntoMovieId\":"
+                                                    + keepId
+                                                    + "}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.fileAction").value("MOVED_TO_TRASH"))
+                    .andExpect(jsonPath("$.thumbnailDeleted").value(true))
+                    .andExpect(jsonPath("$.statsMerged").value(true));
+
+            mockMvc.perform(get("/api/v1/movies/{id}", keepId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.accessCount").value(7))
+                    .andExpect(jsonPath("$.favoriteLevel").value(5))
+                    .andExpect(jsonPath("$.keywords").value("fav"));
+
+            mockMvc.perform(get("/api/v1/movies/{id}", delId)).andExpect(status().isNotFound());
         } finally {
             Files.deleteIfExists(photoFile);
             Files.deleteIfExists(albumDir);

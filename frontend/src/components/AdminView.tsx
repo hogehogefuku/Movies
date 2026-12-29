@@ -12,6 +12,7 @@ import {
   Loader2,
   Play,
   RefreshCw,
+  ScanSearch,
   Settings,
   Sparkles,
   StopCircle,
@@ -23,6 +24,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { adminApi } from '../api/adminApi';
 import { ApiError } from '../api/movieApi';
+import { DuplicateMovieChecker } from './DuplicateMovieChecker';
 import { SearchPresetEditor } from './SearchPresetEditor';
 import type { SearchPreset } from '../types/movie';
 import type {
@@ -43,7 +45,7 @@ interface AdminViewProps {
   onSearchPresetsUpdated: (presets: SearchPreset[]) => void;
 }
 
-type AdminTab = 'movie-ingest' | 'pictures' | 'maintenance' | 'search-presets';
+type AdminTab = 'movie-ingest' | 'pictures' | 'maintenance' | 'duplicates' | 'search-presets';
 
 function formatJobTime(iso: string | null): string {
   if (!iso) {
@@ -131,6 +133,7 @@ export function AdminView({
   // Movie cleanup execute state
   const [cleanupExecuting, setCleanupExecuting] = useState(false);
   const [cleanupClearedAfterDelete, setCleanupClearedAfterDelete] = useState(false);
+  const [duplicateRefreshSignal, setDuplicateRefreshSignal] = useState(0);
 
   const loadStatusAndJobs = useCallback(async () => {
     setStatusLoading(true);
@@ -182,6 +185,9 @@ export function AdminView({
                 onNotify('success', `「${job.title}」が完了しました。`);
                 if (job.type === 'movies-cleanup-scan') {
                   setCleanupClearedAfterDelete(false);
+                }
+                if (job.type === 'movies-duplicate-scan') {
+                  setDuplicateRefreshSignal((prev) => prev + 1);
                 }
                 if (
                   job.type === 'movies-register' ||
@@ -590,6 +596,18 @@ export function AdminView({
         >
           <Wrench className="h-4 w-4" />
           整合性チェック・DB 整理
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('duplicates')}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-4 py-2 text-xs font-semibold transition ${
+            activeTab === 'duplicates'
+              ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs'
+              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          <ScanSearch className="h-4 w-4" />
+          重複動画チェック
         </button>
         <button
           type="button"
@@ -1350,7 +1368,26 @@ export function AdminView({
         </div>
       )}
 
-      {/* Tab 4: Search Presets (検索 TIPS) Editor */}
+      {/* Tab 4: Duplicate Movie Checker */}
+      {activeTab === 'duplicates' && (
+        <DuplicateMovieChecker
+          isJobLocked={isJobLocked}
+          refreshSignal={duplicateRefreshSignal}
+          onStartJob={(key, starter) => void runJobStarter(key, starter)}
+          onNotify={onNotify}
+          onMovieDeleted={() => {
+            onRefreshMovies();
+            void adminApi
+              .getStatus()
+              .then((s) => setStatus(s))
+              .catch(() => {
+                // ignore transient status refresh error
+              });
+          }}
+        />
+      )}
+
+      {/* Tab 5: Search Presets (検索 TIPS) Editor */}
       {activeTab === 'search-presets' && (
         <SearchPresetEditor onNotify={onNotify} onPresetsUpdated={onSearchPresetsUpdated} />
       )}

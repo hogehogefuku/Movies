@@ -1,6 +1,10 @@
 import type {
   AdminJob,
   AdminStatus,
+  DuplicateScanRequest,
+  DuplicateScanResult,
+  DuplicateTrashRequest,
+  DuplicateTrashResponse,
   MovieCleanupExecuteResponse,
   MovieRegisterJobRequest,
   PictureRegisterJobRequest,
@@ -173,6 +177,33 @@ export const adminApi = {
     return requestJson<SearchPreset[]>(
       '/api/v1/admin/search-presets',
       { method: 'PUT', body: JSON.stringify({ items }) },
+      baseUrl,
+    );
+  },
+
+  startDuplicateScan(payload: DuplicateScanRequest, baseUrl?: string): Promise<AdminJob> {
+    return requestJson<AdminJob>(
+      '/api/v1/admin/jobs/movies-duplicate-scan',
+      { method: 'POST', body: JSON.stringify(payload) },
+      baseUrl,
+    );
+  },
+
+  getLatestDuplicateScan(baseUrl?: string): Promise<DuplicateScanResult> {
+    return requestJson<DuplicateScanResult>(
+      '/api/v1/admin/duplicates/latest',
+      { method: 'GET' },
+      baseUrl,
+    );
+  },
+
+  trashDuplicateMovie(
+    payload: DuplicateTrashRequest,
+    baseUrl?: string,
+  ): Promise<DuplicateTrashResponse> {
+    return requestJson<DuplicateTrashResponse>(
+      '/api/v1/admin/duplicates/trash',
+      { method: 'POST', body: JSON.stringify(payload) },
       baseUrl,
     );
   },
