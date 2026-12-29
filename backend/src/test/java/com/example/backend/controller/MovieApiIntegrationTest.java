@@ -59,6 +59,12 @@ class MovieApiIntegrationTest {
         registry.add("app.media.path-mappings[0].unc-prefix", () -> "\\\\192.168.1.50\\Vol2");
         registry.add("app.media.path-mappings[0].local-dir", () -> mediaTempDir.toString());
         registry.add("app.media.pictures-root", () -> mediaTempDir.resolve("Pictures").toString());
+        registry.add(
+                "app.media.pictures-work-dir",
+                () -> mediaTempDir.resolve("Pictures_WORK").toString());
+        registry.add(
+                "app.media.thumbnails-dir", () -> mediaTempDir.resolve("Thumbnails").toString());
+        registry.add("app.media.movie-scan-roots[0]", () -> "\\\\192.168.1.50\\Vol2");
     }
 
     @Autowired private MockMvc mockMvc;
@@ -476,5 +482,88 @@ class MovieApiIntegrationTest {
         mockMvc.perform(post("/api/v1/pictures/{uid}/access", "pic-uid-1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessCount").value(1));
+    }
+
+    @Test
+    void adminEndpointsStatusJobsThumbnailDiffAndRegisterWorkEndToEnd() throws Exception {
+        Path thumbsDir = mediaTempDir.resolve("Thumbnails");
+        Path picsRoot = mediaTempDir.resolve("Pictures");
+        Path albumDir = picsRoot.resolve("ZAdminAlbum");
+        Files.createDirectories(thumbsDir);
+        Files.createDirectories(albumDir);
+        Path photoFile = albumDir.resolve("01.jpg");
+        Files.write(photoFile, new byte[] {(byte) 0xFF, (byte) 0xD8, 0x00});
+        Files.write(thumbsDir.resolve("orphan-thumb.jpg"), new byte[] {1, 2, 3});
+
+        try {
+            mockMvc.perform(get("/api/v1/admin/status"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.picturesRootAccessible").value(true))
+                    .andExpect(jsonPath("$.thumbnailsDirAccessible").value(true))
+                    .andExpect(jsonPath("$.thumbnailCount").value(1));
+
+            mockMvc.perform(get("/api/v1/admin/thumbnails/diff"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.orphanedCount").value(1));
+
+            mockMvc.perform(post("/api/v1/admin/thumbnails/delete-orphans"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.deletedCount").value(1));
+
+            MvcResult regResult =
+                    mockMvc.perform(
+                                    post("/api/v1/admin/jobs/pictures-register")
+                                            .contentType(MediaType.APPLICATION_JSON)
+                                            .content("{\"mode\":\"all\",\"prune\":false}"))
+                            .andExpect(status().isAccepted())
+                            .andExpect(jsonPath("$.type").value("pictures-register"))
+                            .andReturn();
+
+            String jobId =
+                    jsonMapper
+                            .readTree(regResult.getResponse().getContentAsString())
+                            .get("jobId")
+                            .asString();
+
+            String finalStatus = "RUNNING";
+            for (int i = 0; i < 100 && "RUNNING".equals(finalStatus); i++) {
+                MvcResult poll =
+                        mockMvc.perform(get("/api/v1/admin/jobs/{jobId}", jobId))
+                                .andExpect(status().isOk())
+                                .andReturn();
+                finalStatus =
+                        jsonMapper
+                                .readTree(poll.getResponse().getContentAsString())
+                                .get("status")
+                                .asString();
+                Thread.sleep(20L);
+            }
+            assertThat(finalStatus).isEqualTo("COMPLETED");
+
+            mockMvc.perform(get("/api/v1/admin/jobs"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").isNotEmpty());
+
+            mockMvc.perform(post("/api/v1/admin/movies/cleanup-execute"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("CONFLICT"));
+
+            mockMvc.perform(
+                            post("/api/v1/admin/jobs/movies-register")
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("{\"mode\":\"uid\",\"uid\":\"\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_RANGE"));
+
+            mockMvc.perform(
+                            post("/api/v1/admin/jobs/thumbnails-generate")
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("{\"mode\":\"missing\"}"))
+                    .andExpect(status().isAccepted())
+                    .andExpect(jsonPath("$.type").value("thumbnails-generate"));
+        } finally {
+            Files.deleteIfExists(photoFile);
+            Files.deleteIfExists(albumDir);
+        }
     }
 }

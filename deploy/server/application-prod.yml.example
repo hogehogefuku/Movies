@@ -21,6 +21,13 @@ app:
     ffmpeg-path: "C:\\app\\ffmpeg\\bin\\ffmpeg.exe"
     ffmpeg-preset: ultrafast
     ffmpeg-crf: 23
+    # 管理機能（静止画 ZIP 解凍・DB 登録 / サムネイル整合性 / 動画 DB クリーンアップ）用パス
+    pictures-root: "//192.168.1.50/Vol1/Pictures"
+    pictures-work-dir: "//192.168.1.50/Vol1/Pictures_WORK"
+    thumbnails-dir: "C:/MovieThumbnails"
+    movie-scan-roots:
+      - "//192.168.1.50/Vol1/1"
+      - "//192.168.1.50/Vol2"
     # Windows ネイティブ実行のため、NAS の UNC パスをそのまま指定できます
     # （ネットワークドライブ Y:\ / X:\ を使う場合は local-dir を "Y:\\" / "X:\\" にしても動作します）
     path-mappings:

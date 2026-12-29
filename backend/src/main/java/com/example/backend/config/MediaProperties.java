@@ -14,6 +14,10 @@ public class MediaProperties {
     private static final int DEFAULT_HLS_SEGMENT_SECONDS = 4;
     private static final int DEFAULT_HLS_SESSION_TTL_MINUTES = 30;
     private static final String DEFAULT_PICTURES_ROOT = "\\\\192.168.1.50\\Vol1\\Pictures";
+    private static final String DEFAULT_PICTURES_WORK_DIR = "\\\\192.168.1.50\\Vol1\\Pictures_WORK";
+    private static final String DEFAULT_THUMBNAILS_DIR = "C:/MovieThumbnails";
+    private static final List<String> DEFAULT_MOVIE_SCAN_ROOTS =
+            List.of("\\\\192.168.1.50\\Vol1\\1", "\\\\192.168.1.50\\Vol2");
     private static final int DEFAULT_PICTURE_THUMBNAIL_MAX_SIZE = 480;
 
     private final List<PathMapping> pathMappings;
@@ -26,6 +30,9 @@ public class MediaProperties {
     private final int hlsSegmentSeconds;
     private final int hlsSessionTtlMinutes;
     private final String picturesRoot;
+    private final String picturesWorkDir;
+    private final String thumbnailsDir;
+    private final List<String> movieScanRoots;
     private final int pictureThumbnailMaxSize;
 
     public MediaProperties(
@@ -39,7 +46,10 @@ public class MediaProperties {
             Integer hlsSegmentSeconds,
             Integer hlsSessionTtlMinutes,
             String picturesRoot,
-            Integer pictureThumbnailMaxSize) {
+            Integer pictureThumbnailMaxSize,
+            String picturesWorkDir,
+            String thumbnailsDir,
+            List<String> movieScanRoots) {
         this.pathMappings = pathMappings == null ? List.of() : List.copyOf(pathMappings);
         this.chunkSizeBytes =
                 (chunkSizeBytes == null || chunkSizeBytes <= 0)
@@ -83,6 +93,18 @@ public class MediaProperties {
                                 || pictureThumbnailMaxSize > 1600)
                         ? DEFAULT_PICTURE_THUMBNAIL_MAX_SIZE
                         : pictureThumbnailMaxSize;
+        this.picturesWorkDir =
+                (picturesWorkDir == null || picturesWorkDir.isBlank())
+                        ? DEFAULT_PICTURES_WORK_DIR
+                        : picturesWorkDir.trim();
+        this.thumbnailsDir =
+                (thumbnailsDir == null || thumbnailsDir.isBlank())
+                        ? DEFAULT_THUMBNAILS_DIR
+                        : thumbnailsDir.trim();
+        this.movieScanRoots =
+                (movieScanRoots == null || movieScanRoots.isEmpty())
+                        ? DEFAULT_MOVIE_SCAN_ROOTS
+                        : List.copyOf(movieScanRoots);
     }
 
     static String deriveFfprobePath(String ffmpegExecutable) {
@@ -139,6 +161,18 @@ public class MediaProperties {
 
     public int getPictureThumbnailMaxSize() {
         return pictureThumbnailMaxSize;
+    }
+
+    public String getPicturesWorkDir() {
+        return picturesWorkDir;
+    }
+
+    public String getThumbnailsDir() {
+        return thumbnailsDir;
+    }
+
+    public List<String> getMovieScanRoots() {
+        return movieScanRoots;
     }
 
     public record PathMapping(String uncPrefix, String localDir) {}

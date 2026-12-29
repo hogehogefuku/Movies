@@ -59,6 +59,9 @@ class MovieStreamServiceTest {
                         null,
                         null,
                         null,
+                        null,
+                        null,
+                        null,
                         null);
         MovieStreamService service = new MovieStreamService(movieInfoRepository, props);
         MovieInfo movie =
@@ -112,6 +115,9 @@ class MovieStreamServiceTest {
                         null,
                         null,
                         null,
+                        null,
+                        null,
+                        null,
                         null);
         MovieStreamService service = new MovieStreamService(movieInfoRepository, props);
         MovieInfo movie =
@@ -139,7 +145,8 @@ class MovieStreamServiceTest {
     void prepareStreamRejectsUnsupportedExtensionWith415() {
         MediaProperties props =
                 new MediaProperties(
-                        List.of(), 1024L, null, null, null, null, null, null, null, null, null);
+                        List.of(), 1024L, null, null, null, null, null, null, null, null, null,
+                        null, null, null);
         MovieStreamService service = new MovieStreamService(movieInfoRepository, props);
         MovieInfo wmv =
                 new MovieInfo(
@@ -164,6 +171,9 @@ class MovieStreamServiceTest {
                                 new MediaProperties.PathMapping(
                                         "\\\\192.168.1.50\\Vol2", tempDir.toString())),
                         1024L,
+                        null,
+                        null,
+                        null,
                         null,
                         null,
                         null,
@@ -243,6 +253,9 @@ class MovieStreamServiceTest {
                         null,
                         null,
                         null,
+                        null,
+                        null,
+                        null,
                         null);
         MovieStreamService service = new MovieStreamService(movieInfoRepository, props);
         Path wmv = tempDir.resolve("clip.wmv");
@@ -275,6 +288,9 @@ class MovieStreamServiceTest {
                         null,
                         "veryfast",
                         23,
+                        null,
+                        null,
+                        null,
                         null,
                         null,
                         null,
@@ -314,7 +330,8 @@ class MovieStreamServiceTest {
             throws Exception {
         MediaProperties props =
                 new MediaProperties(
-                        List.of(), 1024L, null, null, null, null, null, null, null, null, null);
+                        List.of(), 1024L, null, null, null, null, null, null, null, null, null,
+                        null, null, null);
         MovieStreamService service = new MovieStreamService(movieInfoRepository, props);
 
         Process normalProcess = mock(Process.class);

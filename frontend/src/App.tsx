@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ApiError, movieApi } from './api/movieApi';
-import { AdminPlaceholderView } from './components/AdminPlaceholderView';
+import { AdminView } from './components/AdminView';
 import { MovieCards } from './components/MovieCards';
 import { MovieDetailView } from './components/MovieDetailView';
 import { MovieFormModal } from './components/MovieFormModal';
@@ -498,7 +498,11 @@ export default function App() {
             onNotify={showToast}
           />
         ) : section === 'admin' ? (
-          <AdminPlaceholderView onBackToVideos={() => navigateSection('videos')} />
+          <AdminView
+            onBackToVideos={() => navigateSection('videos')}
+            onNotify={showToast}
+            onRefreshMovies={() => void loadAllMovies(false)}
+          />
         ) : selectedMovie ? (
           <MovieDetailView
             movie={selectedMovie}

@@ -1,0 +1,125 @@
+package com.example.backend.controller;
+
+import com.example.backend.dto.AdminJobResponse;
+import com.example.backend.dto.AdminStatusResponse;
+import com.example.backend.dto.MovieCleanupExecuteResponse;
+import com.example.backend.dto.MovieRegisterJobRequest;
+import com.example.backend.dto.PictureRegisterJobRequest;
+import com.example.backend.dto.ThumbnailDeleteOrphansResponse;
+import com.example.backend.dto.ThumbnailDiffResponse;
+import com.example.backend.dto.ThumbnailGenerateJobRequest;
+import com.example.backend.service.AdminJobService;
+import com.example.backend.service.AdminMaintenanceService;
+import com.example.backend.service.AdminMovieMediaService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@Validated
+@RestController
+@RequestMapping("/api/v1/admin")
+public class AdminController {
+
+    private final AdminJobService adminJobService;
+    private final AdminMaintenanceService adminMaintenanceService;
+    private final AdminMovieMediaService adminMovieMediaService;
+
+    public AdminController(
+            AdminJobService adminJobService,
+            AdminMaintenanceService adminMaintenanceService,
+            AdminMovieMediaService adminMovieMediaService) {
+        this.adminJobService = adminJobService;
+        this.adminMaintenanceService = adminMaintenanceService;
+        this.adminMovieMediaService = adminMovieMediaService;
+    }
+
+    @GetMapping("/status")
+    public AdminStatusResponse getStatus() {
+        return adminMaintenanceService.getStatus();
+    }
+
+    @GetMapping("/jobs")
+    public List<AdminJobResponse> listJobs() {
+        return adminJobService.listJobs();
+    }
+
+    @GetMapping("/jobs/{jobId}")
+    public AdminJobResponse getJob(@PathVariable @NotBlank String jobId) {
+        return adminJobService.getJob(jobId);
+    }
+
+    @PostMapping("/jobs/{jobId}/cancel")
+    public AdminJobResponse cancelJob(@PathVariable @NotBlank String jobId) {
+        return adminJobService.cancelJob(jobId);
+    }
+
+    @PostMapping("/jobs/pictures-unzip")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public AdminJobResponse startPictureUnzipJob() {
+        return adminMaintenanceService.startPictureUnzipJob();
+    }
+
+    @PostMapping("/jobs/pictures-register")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public AdminJobResponse startPictureRegisterJob(
+            @Valid @RequestBody(required = false) PictureRegisterJobRequest request) {
+        return adminMaintenanceService.startPictureRegisterJob(request);
+    }
+
+    @PostMapping("/jobs/pictures-unzip-and-register")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public AdminJobResponse startPictureUnzipAndRegisterJob() {
+        return adminMaintenanceService.startPictureUnzipAndRegisterJob();
+    }
+
+    @GetMapping("/thumbnails/diff")
+    public ThumbnailDiffResponse getThumbnailDiff() {
+        return adminMaintenanceService.getThumbnailDiff();
+    }
+
+    @PostMapping("/thumbnails/delete-orphans")
+    public ThumbnailDeleteOrphansResponse deleteOrphanedThumbnails() {
+        return adminMaintenanceService.deleteOrphanedThumbnails();
+    }
+
+    @PostMapping("/jobs/movies-cleanup-scan")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public AdminJobResponse startMovieCleanupScanJob() {
+        return adminMaintenanceService.startMovieCleanupScanJob();
+    }
+
+    @PostMapping("/movies/cleanup-execute")
+    public MovieCleanupExecuteResponse executeMovieCleanup() {
+        return adminMaintenanceService.executeMovieCleanup();
+    }
+
+    @PostMapping("/jobs/movies-register")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public AdminJobResponse startMovieRegisterJob(
+            @Valid @RequestBody(required = false) MovieRegisterJobRequest request) {
+        return adminMovieMediaService.startMovieRegisterJob(request);
+    }
+
+    @PostMapping("/jobs/thumbnails-generate")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public AdminJobResponse startThumbnailGenerateJob(
+            @Valid @RequestBody(required = false) ThumbnailGenerateJobRequest request) {
+        return adminMovieMediaService.startThumbnailGenerateJob(request);
+    }
+
+    @PostMapping("/jobs/movies-register-and-thumbnails")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public AdminJobResponse startMovieRegisterAndThumbnailsJob(
+            @Valid @RequestBody(required = false) MovieRegisterJobRequest request) {
+        return adminMovieMediaService.startMovieRegisterAndThumbnailsJob(request);
+    }
+}

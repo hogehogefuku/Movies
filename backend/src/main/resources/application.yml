@@ -48,6 +48,11 @@ app:
     hls-segment-seconds: ${MEDIA_HLS_SEGMENT_SECONDS:4}
     hls-session-ttl-minutes: ${MEDIA_HLS_SESSION_TTL_MINUTES:30}
     pictures-root: ${MEDIA_PICTURES_ROOT://192.168.1.50/Vol1/Pictures}
+    pictures-work-dir: ${MEDIA_PICTURES_WORK_DIR://192.168.1.50/Vol1/Pictures_WORK}
+    thumbnails-dir: ${MEDIA_THUMBNAILS_DIR:C:/MovieThumbnails}
+    movie-scan-roots:
+      - "//192.168.1.50/Vol1/1"
+      - "//192.168.1.50/Vol2"
     picture-thumbnail-max-size: ${MEDIA_PICTURE_THUMBNAIL_MAX_SIZE:480}
     path-mappings:
       - unc-prefix: "\\\\192.168.1.50\\Vol1"

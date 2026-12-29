@@ -55,6 +55,9 @@ class MovieHlsServiceTest {
                         null,
                         null,
                         null,
+                        null,
+                        null,
+                        null,
                         null);
         assertThat(winProps.getFfprobePath()).isEqualTo("C:\\app\\ffmpeg\\bin\\ffprobe.exe");
 
@@ -63,6 +66,9 @@ class MovieHlsServiceTest {
                         List.of(),
                         null,
                         "/usr/bin/ffmpeg",
+                        null,
+                        null,
+                        null,
                         null,
                         null,
                         null,
@@ -79,6 +85,9 @@ class MovieHlsServiceTest {
                         null,
                         "/opt/custom-encoder",
                         "/opt/custom-probe",
+                        null,
+                        null,
+                        null,
                         null,
                         null,
                         null,
@@ -260,6 +269,9 @@ class MovieHlsServiceTest {
                         4,
                         30,
                         null,
+                        null,
+                        null,
+                        null,
                         null);
         MovieStreamService streamService = new MovieStreamService(movieInfoRepository, props);
         MovieHlsService hlsService =
@@ -344,6 +356,9 @@ class MovieHlsServiceTest {
                 tempDir.resolve("hls-cache").toString(),
                 4,
                 30,
+                null,
+                null,
+                null,
                 null,
                 null);
     }

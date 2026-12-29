@@ -1,0 +1,167 @@
+import type {
+  AdminJob,
+  AdminStatus,
+  MovieCleanupExecuteResponse,
+  MovieRegisterJobRequest,
+  PictureRegisterJobRequest,
+  ThumbnailDeleteOrphansResponse,
+  ThumbnailDiff,
+  ThumbnailGenerateJobRequest,
+} from '../types/admin';
+import type { ProblemDetail } from '../types/movie';
+import { ApiError } from './movieApi';
+
+const DEFAULT_API_BASE = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080').replace(
+  /\/+$/,
+  '',
+);
+
+async function requestJson<T>(
+  path: string,
+  init?: RequestInit,
+  baseUrl: string = DEFAULT_API_BASE,
+): Promise<T> {
+  const normalizedBase = baseUrl.replace(/\/+$/, '');
+  const response = await fetch(`${normalizedBase}${path}`, {
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(init?.headers ?? {}),
+    },
+  });
+
+  if (!response.ok) {
+    try {
+      const body = (await response.json()) as ProblemDetail;
+      throw new ApiError(
+        response.status,
+        body.code ?? 'API_ERROR',
+        body.detail ?? body.title ?? `HTTP ${response.status} エラーが発生しました。`,
+        body.errors ?? [],
+      );
+    } catch (err) {
+      if (err instanceof ApiError) {
+        throw err;
+      }
+      throw new ApiError(
+        response.status,
+        'HTTP_ERROR',
+        `管理 API の実行に失敗しました (HTTP ${response.status})。`,
+      );
+    }
+  }
+
+  return (await response.json()) as T;
+}
+
+export const adminApi = {
+  getStatus(baseUrl?: string): Promise<AdminStatus> {
+    return requestJson<AdminStatus>('/api/v1/admin/status', { method: 'GET' }, baseUrl);
+  },
+
+  listJobs(baseUrl?: string): Promise<AdminJob[]> {
+    return requestJson<AdminJob[]>('/api/v1/admin/jobs', { method: 'GET' }, baseUrl);
+  },
+
+  getJob(jobId: string, baseUrl?: string): Promise<AdminJob> {
+    return requestJson<AdminJob>(
+      `/api/v1/admin/jobs/${encodeURIComponent(jobId)}`,
+      { method: 'GET' },
+      baseUrl,
+    );
+  },
+
+  cancelJob(jobId: string, baseUrl?: string): Promise<AdminJob> {
+    return requestJson<AdminJob>(
+      `/api/v1/admin/jobs/${encodeURIComponent(jobId)}/cancel`,
+      { method: 'POST' },
+      baseUrl,
+    );
+  },
+
+  startPictureUnzip(baseUrl?: string): Promise<AdminJob> {
+    return requestJson<AdminJob>(
+      '/api/v1/admin/jobs/pictures-unzip',
+      { method: 'POST' },
+      baseUrl,
+    );
+  },
+
+  startPictureRegister(
+    payload: PictureRegisterJobRequest,
+    baseUrl?: string,
+  ): Promise<AdminJob> {
+    return requestJson<AdminJob>(
+      '/api/v1/admin/jobs/pictures-register',
+      { method: 'POST', body: JSON.stringify(payload) },
+      baseUrl,
+    );
+  },
+
+  startPictureUnzipAndRegister(baseUrl?: string): Promise<AdminJob> {
+    return requestJson<AdminJob>(
+      '/api/v1/admin/jobs/pictures-unzip-and-register',
+      { method: 'POST' },
+      baseUrl,
+    );
+  },
+
+  getThumbnailDiff(baseUrl?: string): Promise<ThumbnailDiff> {
+    return requestJson<ThumbnailDiff>('/api/v1/admin/thumbnails/diff', { method: 'GET' }, baseUrl);
+  },
+
+  deleteOrphanedThumbnails(baseUrl?: string): Promise<ThumbnailDeleteOrphansResponse> {
+    return requestJson<ThumbnailDeleteOrphansResponse>(
+      '/api/v1/admin/thumbnails/delete-orphans',
+      { method: 'POST' },
+      baseUrl,
+    );
+  },
+
+  startMovieCleanupScan(baseUrl?: string): Promise<AdminJob> {
+    return requestJson<AdminJob>(
+      '/api/v1/admin/jobs/movies-cleanup-scan',
+      { method: 'POST' },
+      baseUrl,
+    );
+  },
+
+  executeMovieCleanup(baseUrl?: string): Promise<MovieCleanupExecuteResponse> {
+    return requestJson<MovieCleanupExecuteResponse>(
+      '/api/v1/admin/movies/cleanup-execute',
+      { method: 'POST' },
+      baseUrl,
+    );
+  },
+
+  startMovieRegister(payload: MovieRegisterJobRequest, baseUrl?: string): Promise<AdminJob> {
+    return requestJson<AdminJob>(
+      '/api/v1/admin/jobs/movies-register',
+      { method: 'POST', body: JSON.stringify(payload) },
+      baseUrl,
+    );
+  },
+
+  startThumbnailGenerate(
+    payload: ThumbnailGenerateJobRequest,
+    baseUrl?: string,
+  ): Promise<AdminJob> {
+    return requestJson<AdminJob>(
+      '/api/v1/admin/jobs/thumbnails-generate',
+      { method: 'POST', body: JSON.stringify(payload) },
+      baseUrl,
+    );
+  },
+
+  startMovieRegisterAndThumbnails(
+    payload: MovieRegisterJobRequest,
+    baseUrl?: string,
+  ): Promise<AdminJob> {
+    return requestJson<AdminJob>(
+      '/api/v1/admin/jobs/movies-register-and-thumbnails',
+      { method: 'POST', body: JSON.stringify(payload) },
+      baseUrl,
+    );
+  },
+};

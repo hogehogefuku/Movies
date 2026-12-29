@@ -253,7 +253,10 @@ class PictureServiceTest {
                         null,
                         null,
                         picturesRoot,
-                        320);
+                        320,
+                        null,
+                        null,
+                        null);
         MovieStreamService streamService = new MovieStreamService(movieInfoRepository, props);
         return new PictureService(
                 pictureInfoRepository, pictureStatsRepository, streamService, props);

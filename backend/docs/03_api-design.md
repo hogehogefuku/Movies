@@ -33,6 +33,20 @@
 | `POST` | `/api/v1/pictures/{uid}/access` | 静止画アクセス回数インクリメント（`+1`） | `200 OK` |
 | `GET` | `/api/v1/pictures/browse` | NAS 静止画フォルダ内のサブフォルダ・画像一覧取得（`?path=` 相対パス） | `200 OK` |
 | `GET` | `/api/v1/pictures/file` | NAS 静止画ファイル配信（`?path=`、`?thumb=true` で縮小サムネイル生成） | `200 OK` |
+| `GET` | `/api/v1/admin/status` | 管理画面ステータスサマリー取得（DB 件数・サムネイル数・未解凍 ZIP 数・FFmpeg/NAS 状態） | `200 OK` |
+| `GET` | `/api/v1/admin/jobs` | 管理バックグラウンドジョブ履歴一覧取得 | `200 OK` |
+| `GET` | `/api/v1/admin/jobs/{jobId}` | 管理ジョブ進捗・ログ詳細取得 | `200 OK` |
+| `POST` | `/api/v1/admin/jobs/{jobId}/cancel` | 実行中管理ジョブのキャンセル要求 | `200 OK` |
+| `POST` | `/api/v1/admin/jobs/pictures-unzip` | 静止画 ZIP 一括解凍＆退避ジョブ開始 | `202 Accepted` |
+| `POST` | `/api/v1/admin/jobs/pictures-register` | 静止画 DB 登録・同期ジョブ開始（`days` / `day` / `all` + `prune`） | `202 Accepted` |
+| `POST` | `/api/v1/admin/jobs/pictures-unzip-and-register` | 静止画 ZIP 解凍 → DB 登録ワンクリックジョブ開始 | `202 Accepted` |
+| `GET` | `/api/v1/admin/thumbnails/diff` | サムネイル整合性チェック（`DiffReport` 相当：不足・ゴミ画像一覧） | `200 OK` |
+| `POST` | `/api/v1/admin/thumbnails/delete-orphans` | DB 未登録のゴミサムネイル一括削除 | `200 OK` |
+| `POST` | `/api/v1/admin/jobs/movies-cleanup-scan` | 動画 DB 整合性スキャンジョブ開始（`DbCleaner` プレビュー） | `202 Accepted` |
+| `POST` | `/api/v1/admin/movies/cleanup-execute` | 直近スキャン結果に基づく不要動画 DB レコード削除実行 | `200 OK` |
+| `POST` | `/api/v1/admin/jobs/movies-register` | 動画 DB 登録・更新ジョブ開始（`DbRegister` 相当：`days` / `day` / `all` / `uid` / `unregistered`） | `202 Accepted` |
+| `POST` | `/api/v1/admin/jobs/thumbnails-generate` | 3×10 サムネイル自動生成ジョブ開始（`ThumbnailMake` 相当：`missing` / `days` / `day` / `all` / `uid`） | `202 Accepted` |
+| `POST` | `/api/v1/admin/jobs/movies-register-and-thumbnails` | 動画 DB 登録 → 不足サムネイル自動生成ワンクリックジョブ開始 | `202 Accepted` |
 | `GET` | `/actuator/health` | ヘルスチェック | `200 OK` |
 
 ---

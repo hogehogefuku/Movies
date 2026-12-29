@@ -205,7 +205,7 @@ public class MovieStreamService {
         throw new UnsupportedMediaFormatException(message);
     }
 
-    Path resolveDirectoryPath(String rawDir) {
+    Path resolvePathWithMapping(String rawDir) {
         String normalizedInput = trimTrailingSlash(normalizeSlashes(rawDir.trim()));
         String lowerInput = normalizedInput.toLowerCase(Locale.ROOT);
 
@@ -232,9 +232,13 @@ public class MovieStreamService {
             }
         }
 
-        Path direct = Path.of(rawDir.trim()).toAbsolutePath().normalize();
-        if (Files.isDirectory(direct)) {
-            return direct;
+        return Path.of(rawDir.trim()).toAbsolutePath().normalize();
+    }
+
+    Path resolveDirectoryPath(String rawDir) {
+        Path resolved = resolvePathWithMapping(rawDir);
+        if (Files.isDirectory(resolved)) {
+            return resolved;
         }
         throw new ResourceNotFoundException("静止画フォルダのマウント設定またはパスが見つかりません。");
     }

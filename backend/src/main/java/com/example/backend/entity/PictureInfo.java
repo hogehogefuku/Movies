@@ -99,4 +99,19 @@ public class PictureInfo {
     public void updateCoverImage(String nextCoverImage) {
         this.coverImage = nextCoverImage;
     }
+
+    public void updateMetadata(
+            String nextTitle,
+            String nextPath,
+            String nextRelativePath,
+            String nextCoverImage,
+            Integer nextPageCount,
+            LocalDate nextCreatedate) {
+        this.title = nextTitle;
+        this.path = nextPath;
+        this.relativePath = nextRelativePath;
+        this.coverImage = nextCoverImage;
+        this.pageCount = nextPageCount;
+        this.createdate = nextCreatedate;
+    }
 }
