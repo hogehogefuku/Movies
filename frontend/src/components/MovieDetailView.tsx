@@ -24,6 +24,7 @@ import {
   buildMovieHlsUrl,
   buildMovieStreamUrl,
   buildThumbnailUrl,
+  canUseVlcPlayback,
   formatDuration,
   isBrowserStreamablePath,
   isTranscodeStreamablePath,
@@ -91,6 +92,7 @@ export function MovieDetailView({
 
   const thumbnailUrl = buildThumbnailUrl(movie.uid);
   const streamUrl = buildMovieStreamUrl(movie.id);
+  const showVlc = canUseVlcPlayback();
   const hlsModeKey: 'audio' | 'full' = streamMode === 'hls-audio' ? 'audio' : 'full';
   const hlsUrl = buildMovieHlsUrl(movie.id, hlsModeKey, hlsStartSec);
   const totalDurationSec = movie.duration && movie.duration > 0 ? movie.duration : 0;
@@ -340,15 +342,19 @@ export function MovieDetailView({
             <span className="text-xs font-medium text-slate-600">path:</span>
             <div className="flex flex-wrap items-center gap-2">
               {movie.path ? (
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={handleVlcLinkClick}
-                  title="クリックして VLC で再生（初回のみアクセス回数 +1）"
-                  className="text-left text-xs break-all text-blue-700 underline decoration-blue-400/70 underline-offset-2 hover:text-blue-900 disabled:opacity-50"
-                >
-                  {movie.path}
-                </button>
+                showVlc ? (
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={handleVlcLinkClick}
+                    title="クリックして VLC で再生（初回のみアクセス回数 +1）"
+                    className="text-left text-xs break-all text-blue-700 underline decoration-blue-400/70 underline-offset-2 hover:text-blue-900 disabled:opacity-50"
+                  >
+                    {movie.path}
+                  </button>
+                ) : (
+                  <span className="font-mono text-xs break-all text-slate-700">{movie.path}</span>
+                )
               ) : (
                 <span className="text-xs text-slate-400">-</span>
               )}
@@ -488,10 +494,10 @@ export function MovieDetailView({
                     className="inline-flex items-center gap-1 rounded-md bg-amber-600/90 px-2.5 py-1 text-xs font-medium text-white hover:bg-amber-600"
                   >
                     <Volume2 className="h-3.5 w-3.5" />
-                    音が出ない場合（音声変換）
+                    音声変換
                   </button>
                 )}
-                {movie.path && (
+                {showVlc && movie.path && (
                   <button
                     type="button"
                     onClick={handleVlcLinkClick}
@@ -603,18 +609,26 @@ export function MovieDetailView({
                 <p className="text-sm font-medium text-white">
                   この動画形式はブラウザストリーミングに対応していません
                 </p>
-                <p className="text-xs text-slate-400">
-                  ローカルの VLC で再生してください。
-                </p>
-                {movie.path && (
-                  <button
-                    type="button"
-                    onClick={handleVlcLinkClick}
-                    className="mt-1 inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-                  >
-                    <Play className="h-3.5 w-3.5 fill-current" />
-                    VLC で再生する
-                  </button>
+                {showVlc ? (
+                  <>
+                    <p className="text-xs text-slate-400">
+                      ローカルの VLC で再生してください。
+                    </p>
+                    {movie.path && (
+                      <button
+                        type="button"
+                        onClick={handleVlcLinkClick}
+                        className="mt-1 inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                      >
+                        <Play className="h-3.5 w-3.5 fill-current" />
+                        VLC で再生する
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <p className="text-xs text-slate-400">
+                    この端末のブラウザでは再生できない動画形式です。
+                  </p>
                 )}
               </div>
             )}
@@ -626,8 +640,9 @@ export function MovieDetailView({
                   ストリーミング動画を読み込めませんでした
                 </p>
                 <p className="max-w-lg text-xs text-slate-400">
-                  共有フォルダ（Vol1 / Vol2）へのアクセスや FFmpeg の設定を確認するか、HLS 変換または
-                  VLC で再生してください。
+                  {showVlc
+                    ? '共有フォルダ（Vol1 / Vol2）へのアクセスや FFmpeg の設定を確認するか、HLS 変換または VLC で再生してください。'
+                    : '共有フォルダ（Vol1 / Vol2）へのアクセスや FFmpeg の設定を確認するか、HLS 変換で再試行してください。'}
                 </p>
                 <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
                   {movie.path && (
@@ -640,7 +655,7 @@ export function MovieDetailView({
                       HLS 変換で再試行
                     </button>
                   )}
-                  {movie.path && (
+                  {showVlc && movie.path && (
                     <button
                       type="button"
                       onClick={handleVlcLinkClick}

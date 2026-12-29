@@ -10,7 +10,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { adminApi } from '../api/adminApi';
 import { ApiError } from '../api/movieApi';
 import type { ThumbnailFailure } from '../types/admin';
-import { buildVlcLaunchUrl, formatDuration } from '../utils/format';
+import { buildVlcLaunchUrl, canUseVlcPlayback, formatDuration } from '../utils/format';
 
 interface ThumbnailFailurePanelProps {
   hasRunningJob: boolean;
@@ -206,8 +206,11 @@ export function ThumbnailFailurePanel({
             </span>
           </div>
           <p className="mt-1 text-xs text-slate-600">
-            フレーム抽出に失敗した動画は自動記録され、次回以降のサムネイル生成（未生成・通常モード）から自動除外されます。VLC
-            で再生確認し、壊れている動画はここから <code>_TRASH</code> へ退避・削除できます。
+            フレーム抽出に失敗した動画は自動記録され、次回以降のサムネイル生成（未生成・通常モード）から自動除外されます。
+            {canUseVlcPlayback()
+              ? 'VLC で再生確認し、壊れている動画はここから '
+              : '不要な動画や壊れている動画はここから '}
+            <code>_TRASH</code> へ退避・削除できます。
           </p>
         </div>
 
@@ -316,7 +319,7 @@ export function ThumbnailFailurePanel({
                   </div>
 
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5 pl-6 lg:pl-0">
-                    {item.path && (
+                    {canUseVlcPlayback() && item.path && (
                       <button
                         type="button"
                         onClick={() => {

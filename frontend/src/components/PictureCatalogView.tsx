@@ -33,6 +33,8 @@ import { Pagination } from './Pagination';
 import { PictureDetailView } from './PictureDetailView';
 import { PictureGalleryView } from './PictureGalleryView';
 
+const UNSET_AUTHOR_FILTER = '\u0000__UNSET__';
+
 const CARD_TIER_CLASS: Record<AccessTier, string> = {
   gold: 'border-amber-400 bg-gradient-to-br from-yellow-100 via-amber-100 to-yellow-200/90 hover:border-amber-500',
   silver:
@@ -134,10 +136,25 @@ export function PictureCatalogView({
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'ja'));
   }, [allPictures]);
 
+  const unsetAuthorCount = useMemo(
+    () => allPictures.filter((item) => !item.author || item.author.trim().length === 0).length,
+    [allPictures],
+  );
+
+  useEffect(() => {
+    if (selectedAuthor === UNSET_AUTHOR_FILTER && unsetAuthorCount === 0) {
+      setSelectedAuthor('');
+    }
+  }, [selectedAuthor, unsetAuthorCount]);
+
   const filteredPictures = useMemo(() => {
     const { includeGroups, excludeTerms } = parseSearchQuery(deferredQuery);
     const filtered = allPictures.filter((item) => {
-      if (selectedAuthor && (item.author ?? '').trim() !== selectedAuthor) {
+      if (selectedAuthor === UNSET_AUTHOR_FILTER) {
+        if ((item.author ?? '').trim().length > 0) {
+          return false;
+        }
+      } else if (selectedAuthor && (item.author ?? '').trim() !== selectedAuthor) {
         return false;
       }
       if (includeGroups.length > 0 || excludeTerms.length > 0) {
@@ -361,7 +378,7 @@ export function PictureCatalogView({
         </div>
 
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-          {distinctAuthors.length > 0 && (
+          {(distinctAuthors.length > 0 || unsetAuthorCount > 0) && (
             <select
               aria-label="作者名フィルタ"
               value={selectedAuthor}
@@ -372,6 +389,9 @@ export function PictureCatalogView({
               className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none lg:w-48"
             >
               <option value="">全作者 ({distinctAuthors.length})</option>
+              {unsetAuthorCount > 0 && (
+                <option value={UNSET_AUTHOR_FILTER}>作者未設定 ({unsetAuthorCount})</option>
+              )}
               {distinctAuthors.map((a) => (
                 <option key={a} value={a}>
                   {a}

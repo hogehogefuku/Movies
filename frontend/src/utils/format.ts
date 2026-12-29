@@ -76,6 +76,33 @@ export function buildVlcLaunchUrl(
   return `${cleanProtocol}:${encodeURIComponent(rawArg)}`;
 }
 
+export function isAppleMobileDevice(
+  nav: Pick<Navigator, 'userAgent' | 'platform' | 'maxTouchPoints'> | undefined = typeof navigator !==
+  'undefined'
+    ? navigator
+    : undefined,
+): boolean {
+  if (!nav) {
+    return false;
+  }
+  const ua = nav.userAgent ?? '';
+  if (/iPhone|iPad|iPod/i.test(ua)) {
+    return true;
+  }
+  // iPadOS 13+ Safari reports "Macintosh" in userAgent & "MacIntel" in platform with touch points > 1
+  const maxTouchPoints = nav.maxTouchPoints ?? 0;
+  if (maxTouchPoints > 1 && (nav.platform === 'MacIntel' || /Macintosh/i.test(ua))) {
+    return true;
+  }
+  return false;
+}
+
+export function canUseVlcPlayback(
+  nav?: Pick<Navigator, 'userAgent' | 'platform' | 'maxTouchPoints'>,
+): boolean {
+  return !isAppleMobileDevice(nav);
+}
+
 export type AccessTier = 'gold' | 'silver' | 'bronze' | 'none';
 
 export function getAccessTier(accessCount: number | null | undefined): AccessTier {

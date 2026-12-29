@@ -4,8 +4,10 @@ import type { Movie } from '../types/movie';
 import type { UiAnimationLevel } from '../types/theme';
 import {
   buildThumbnailUrl,
+  canUseVlcPlayback,
   formatDuration,
   getAccessTier,
+  isAppleMobileDevice,
   type AccessTier,
 } from '../utils/format';
 
@@ -59,6 +61,7 @@ function MovieCardItem({
   const thumbnailUrl = buildThumbnailUrl(movie.uid);
   const starCount = 5;
   const tier = getAccessTier(movie.accessCount);
+  const showVlc = canUseVlcPlayback();
   const canFlipPreview =
     hovered && !imgError && gridCellAspect !== null && animationLevel !== 'off';
 
@@ -237,19 +240,21 @@ function MovieCardItem({
             </p>
           </div>
 
-          {/* Circular Play Button */}
-          <button
-            type="button"
-            disabled={isBusy || !movie.path}
-            onClick={(e) => {
-              e.stopPropagation();
-              onPlayVideo(movie);
-            }}
-            title={movie.path ? 'VLC で再生' : '動画パス未設定'}
-            className="anim-play-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-slate-500 bg-white text-slate-600 transition hover:border-indigo-600 hover:bg-indigo-600 hover:text-white disabled:opacity-40"
-          >
-            <Play className="ml-0.5 h-4 w-4 fill-current" />
-          </button>
+          {/* Circular Play Button (hidden on iPad / iPhone) */}
+          {showVlc && (
+            <button
+              type="button"
+              disabled={isBusy || !movie.path}
+              onClick={(e) => {
+                e.stopPropagation();
+                onPlayVideo(movie);
+              }}
+              title={movie.path ? 'VLC で再生' : '動画パス未設定'}
+              className="anim-play-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-slate-500 bg-white text-slate-600 transition hover:border-indigo-600 hover:bg-indigo-600 hover:text-white disabled:opacity-40"
+            >
+              <Play className="ml-0.5 h-4 w-4 fill-current" />
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -264,8 +269,13 @@ export function MovieCards({
   onEditStats,
   onPlayVideo,
 }: MovieCardsProps) {
+  const isAppleMobile = isAppleMobileDevice();
   return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+    <div
+      className={`grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 ${
+        isAppleMobile ? '' : 'lg:grid-cols-5'
+      }`}
+    >
       {movies.map((movie, idx) => (
         <MovieCardItem
           key={movie.id}

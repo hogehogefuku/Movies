@@ -7,7 +7,13 @@ import {
   Star,
 } from 'lucide-react';
 import type { Movie, SortDirection, SortField } from '../types/movie';
-import { formatDuration, getAccessTier, splitKeywords, type AccessTier } from '../utils/format';
+import {
+  canUseVlcPlayback,
+  formatDuration,
+  getAccessTier,
+  splitKeywords,
+  type AccessTier,
+} from '../utils/format';
 
 const ROW_TIER_CLASS: Record<AccessTier, string> = {
   gold: 'bg-[#fef0a8]/80 hover:bg-[#fde68a]/90',
@@ -58,6 +64,7 @@ export function MovieTable({
   onEditMovie,
   onPlayVideo,
 }: MovieTableProps) {
+  const showVlc = canUseVlcPlayback();
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
       <div className="overflow-x-auto">
@@ -211,18 +218,20 @@ export function MovieTable({
                       <span className="font-mono text-xs font-medium text-slate-700">
                         {movie.accessCount}
                       </span>
-                      <button
-                        type="button"
-                        disabled={isBusy || !movie.path}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onPlayVideo(movie);
-                        }}
-                        title={movie.path ? 'VLC で再生' : '動画パス未設定'}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-400 bg-white text-slate-600 transition hover:border-indigo-600 hover:bg-indigo-600 hover:text-white disabled:opacity-40"
-                      >
-                        <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
-                      </button>
+                      {showVlc && (
+                        <button
+                          type="button"
+                          disabled={isBusy || !movie.path}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onPlayVideo(movie);
+                          }}
+                          title={movie.path ? 'VLC で再生' : '動画パス未設定'}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-400 bg-white text-slate-600 transition hover:border-indigo-600 hover:bg-indigo-600 hover:text-white disabled:opacity-40"
+                        >
+                          <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
+                        </button>
+                      )}
                     </div>
                   </td>
 

@@ -46,7 +46,7 @@ import {
   type UiAppearanceSettings,
   type UiThemeId,
 } from './types/theme';
-import { buildVlcLaunchUrl } from './utils/format';
+import { buildVlcLaunchUrl, isAppleMobileDevice } from './utils/format';
 import { filterAndSortMovies } from './utils/movieFilter';
 
 type ViewMode = 'table' | 'card';
@@ -92,8 +92,9 @@ export default function App() {
   const [viewMode, setViewMode] = useState<ViewMode>('card');
   const [filters, setFilters] = useState<FilterFormState>(INITIAL_FILTER_STATE);
   const deferredFilters = useDeferredValue(filters);
+  const isAppleMobile = useMemo(() => isAppleMobileDevice(), []);
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(25);
+  const [pageSize, setPageSize] = useState(() => (isAppleMobile ? 24 : 25));
   const [sortField, setSortField] = useState<SortField>('accessCount');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
 
