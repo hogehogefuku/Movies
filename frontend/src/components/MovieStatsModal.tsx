@@ -1,11 +1,14 @@
 import { Star, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type { Movie, MovieStatsRequest } from '../types/movie';
+import type { UiAnimationLevel } from '../types/theme';
+import { StarBurst } from './StarBurst';
 
 interface MovieStatsModalProps {
   movie: Movie;
   saving: boolean;
   errorMessage: string | null;
+  animationLevel?: UiAnimationLevel;
   onClose: () => void;
   onSave: (uid: string, payload: MovieStatsRequest) => Promise<void>;
 }
@@ -14,10 +17,15 @@ export function MovieStatsModal({
   movie,
   saving,
   errorMessage,
+  animationLevel = 'subtle',
   onClose,
   onSave,
 }: MovieStatsModalProps) {
   const [favoriteLevel, setFavoriteLevel] = useState<number>(movie.favoriteLevel);
+  const [burstLevel, setBurstLevel] = useState<{ level: number; key: number }>({
+    level: -1,
+    key: 0,
+  });
   const [accessCount, setAccessCount] = useState<string>(String(movie.accessCount));
   const [keywords, setKeywords] = useState<string>(movie.keywords ?? '');
 
@@ -32,8 +40,8 @@ export function MovieStatsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-lg rounded-2xl bg-white shadow-xl">
+    <div className="anim-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+      <div className="anim-modal-panel w-full max-w-lg rounded-2xl bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900">統計情報（movie_stats）編集</h2>
@@ -68,14 +76,22 @@ export function MovieStatsModal({
                 <button
                   key={n}
                   type="button"
-                  onClick={() => setFavoriteLevel(n)}
-                  className={`rounded-md py-1.5 text-xs font-semibold transition ${
+                  onClick={() => {
+                    setFavoriteLevel(n);
+                    if (n > 0) {
+                      setBurstLevel((prev) => ({ level: n, key: prev.key + 1 }));
+                    }
+                  }}
+                  className={`relative rounded-md py-1.5 text-xs font-semibold transition ${
                     favoriteLevel === n
                       ? 'bg-amber-500 text-white shadow-xs'
                       : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-amber-50'
                   }`}
                 >
                   {n}
+                  {burstLevel.level === n && (
+                    <StarBurst burstKey={burstLevel.key} animationLevel={animationLevel} />
+                  )}
                 </button>
               ))}
             </div>

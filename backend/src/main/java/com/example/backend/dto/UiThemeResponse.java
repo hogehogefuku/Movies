@@ -1,3 +1,3 @@
 package com.example.backend.dto;
 
-public record UiThemeResponse(String theme) {}
+public record UiThemeResponse(String theme, String animation) {}

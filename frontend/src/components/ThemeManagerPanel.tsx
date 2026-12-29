@@ -1,19 +1,27 @@
-import { ArrowLeft, Check, Loader2, Palette, RotateCcw, Sparkles } from 'lucide-react';
+import { ArrowLeft, Check, Loader2, Palette, RotateCcw, Sparkles, Star, Wand2 } from 'lucide-react';
 import { useState } from 'react';
 import { adminApi } from '../api/adminApi';
 import { ApiError } from '../api/movieApi';
 import {
+  DEFAULT_UI_ANIMATION,
   DEFAULT_UI_THEME,
+  UI_ANIMATION_OPTIONS,
   UI_THEMES,
+  getUiAnimationOption,
   getUiThemeDefinition,
+  normalizeUiAnimationLevel,
   normalizeUiThemeId,
+  type UiAnimationLevel,
+  type UiAppearanceSettings,
   type UiThemeDefinition,
   type UiThemeId,
 } from '../types/theme';
+import { StarBurst } from './StarBurst';
 
 interface ThemeManagerPanelProps {
   currentTheme: UiThemeId;
-  onThemeChanged: (theme: UiThemeId) => void;
+  currentAnimation: UiAnimationLevel;
+  onAppearanceChanged: (next: UiAppearanceSettings) => void;
   onNotify: (type: 'success' | 'error', message: string) => void;
   onBackToVideos: () => void;
 }
@@ -52,7 +60,10 @@ function ThemeMiniPreview({ theme }: { theme: UiThemeDefinition }) {
             className={`inline-block h-2.5 w-2.5 ${isRetro ? '' : 'rounded-xs'}`}
             style={{ backgroundColor: preview.accentBg }}
           />
-          <span className="text-[10px] font-bold tracking-tight" style={{ color: preview.headerText }}>
+          <span
+            className="text-[10px] font-bold tracking-tight"
+            style={{ color: preview.headerText }}
+          >
             Media Manager
           </span>
         </div>
@@ -63,10 +74,7 @@ function ThemeMiniPreview({ theme }: { theme: UiThemeDefinition }) {
           >
             動画
           </span>
-          <span
-            className="text-[8px]"
-            style={{ color: isRetro ? '#e2e8f0' : preview.mutedColor }}
-          >
+          <span className="text-[8px]" style={{ color: isRetro ? '#e2e8f0' : preview.mutedColor }}>
             静止画
           </span>
         </div>
@@ -126,42 +134,90 @@ function ThemeMiniPreview({ theme }: { theme: UiThemeDefinition }) {
 
 export function ThemeManagerPanel({
   currentTheme,
-  onThemeChanged,
+  currentAnimation,
+  onAppearanceChanged,
   onNotify,
   onBackToVideos,
 }: ThemeManagerPanelProps) {
-  const [savingThemeId, setSavingThemeId] = useState<UiThemeId | null>(null);
-  const activeDef = getUiThemeDefinition(currentTheme);
+  const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [testBurstCount, setTestBurstCount] = useState(0);
 
-  const handleSelectTheme = async (targetTheme: UiThemeId) => {
-    if (savingThemeId !== null || targetTheme === currentTheme) {
+  const activeDef = getUiThemeDefinition(currentTheme);
+  const activeAnim = getUiAnimationOption(currentAnimation);
+
+  const saveAppearance = async (
+    nextTheme: UiThemeId,
+    nextAnimation: UiAnimationLevel,
+    key: string,
+    successMessage: string,
+  ) => {
+    if (savingKey !== null) {
       return;
     }
-    const previousTheme = currentTheme;
-    setSavingThemeId(targetTheme);
-    // Apply optimistically for instant visual fun
-    onThemeChanged(targetTheme);
+    const previous: UiAppearanceSettings = {
+      theme: currentTheme,
+      animation: currentAnimation,
+    };
+    setSavingKey(key);
+    onAppearanceChanged({ theme: nextTheme, animation: nextAnimation });
 
     try {
-      const saved = await adminApi.updateUiTheme(targetTheme);
-      const confirmed = normalizeUiThemeId(saved.theme);
-      onThemeChanged(confirmed);
-      const def = getUiThemeDefinition(confirmed);
-      onNotify('success', `見た目を「${def.name}」に変更・保存しました（全端末に反映されます）。`);
+      const saved = await adminApi.updateUiTheme(nextTheme, nextAnimation);
+      const confirmed: UiAppearanceSettings = {
+        theme: normalizeUiThemeId(saved.theme),
+        animation: normalizeUiAnimationLevel(saved.animation),
+      };
+      onAppearanceChanged(confirmed);
+      onNotify('success', successMessage);
     } catch (err) {
-      onThemeChanged(previousTheme);
+      onAppearanceChanged(previous);
       onNotify(
         'error',
-        err instanceof ApiError ? err.message : 'テーマ設定の保存に失敗しました。',
+        err instanceof ApiError ? err.message : '見た目設定の保存に失敗しました。',
       );
     } finally {
-      setSavingThemeId(null);
+      setSavingKey(null);
     }
+  };
+
+  const handleSelectTheme = (targetTheme: UiThemeId) => {
+    if (targetTheme === currentTheme) {
+      return;
+    }
+    const def = getUiThemeDefinition(targetTheme);
+    void saveAppearance(
+      targetTheme,
+      currentAnimation,
+      `theme:${targetTheme}`,
+      `見た目を「${def.name}」に変更・保存しました（全端末に反映されます）。`,
+    );
+  };
+
+  const handleSelectAnimation = (targetAnim: UiAnimationLevel) => {
+    if (targetAnim === currentAnimation) {
+      return;
+    }
+    const opt = getUiAnimationOption(targetAnim);
+    void saveAppearance(
+      currentTheme,
+      targetAnim,
+      `anim:${targetAnim}`,
+      `アニメーション演出を「${opt.label}」に変更・保存しました（全端末に反映されます）。`,
+    );
+  };
+
+  const handleResetAll = () => {
+    void saveAppearance(
+      DEFAULT_UI_THEME,
+      DEFAULT_UI_ANIMATION,
+      'reset',
+      '元の見た目（クラシック・標準アニメーション）に戻しました。',
+    );
   };
 
   return (
     <div className="space-y-4">
-      {/* Header / Active Theme Summary */}
+      {/* Header / Active Summary */}
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -170,7 +226,7 @@ export function ThemeManagerPanel({
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-900">
-                VIEW 見た目（テーマ）切替 — 全 {UI_THEMES.length} パターン
+                VIEW 見た目（テーマ）＆ アニメーション演出
               </h3>
               <p className="text-xs text-slate-500">
                 クリックすると即座に画面全体が切り替わり、サーバ（<code>data/ui-theme.json</code>
@@ -180,11 +236,11 @@ export function ThemeManagerPanel({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {currentTheme !== DEFAULT_UI_THEME && (
+            {(currentTheme !== DEFAULT_UI_THEME || currentAnimation !== DEFAULT_UI_ANIMATION) && (
               <button
                 type="button"
-                disabled={savingThemeId !== null}
-                onClick={() => void handleSelectTheme(DEFAULT_UI_THEME)}
+                disabled={savingKey !== null}
+                onClick={handleResetAll}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
@@ -202,11 +258,84 @@ export function ThemeManagerPanel({
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50/60 px-3.5 py-2.5 text-xs text-indigo-900">
-          <Sparkles className="h-4 w-4 shrink-0 text-indigo-600" />
-          <span>
-            現在の見た目: <strong>{activeDef.name}</strong>（{activeDef.englishName}）
-          </span>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-indigo-50/60 px-3.5 py-2.5 text-xs text-indigo-900">
+          <div className="flex flex-wrap items-center gap-2">
+            <Sparkles className="h-4 w-4 shrink-0 text-indigo-600" />
+            <span>
+              現在のテーマ: <strong>{activeDef.name}</strong> / アニメーション:{' '}
+              <strong>{activeAnim.label}</strong>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTestBurstCount((c) => c + 1)}
+            className="relative inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-700 shadow-xs transition hover:bg-amber-50"
+            title="お気に入り★クリック時のパーティクル演出をテスト"
+          >
+            <span className="relative inline-flex items-center justify-center">
+              <Star
+                key={testBurstCount}
+                className={`h-3.5 w-3.5 fill-amber-400 text-amber-500 ${
+                  testBurstCount > 0 ? 'anim-star-pop' : ''
+                }`}
+              />
+              <StarBurst burstKey={testBurstCount} animationLevel={currentAnimation} />
+            </span>
+            ★ 演出テスト
+          </button>
+        </div>
+      </div>
+
+      {/* Animation Intensity Switcher */}
+      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+        <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+          <Wand2 className="h-4 w-4 text-indigo-600" />
+          アニメーション演出モード
+        </div>
+        <p className="mt-1 text-xs text-slate-500">
+          搭載演出: ① 3×10サムネイルのパラパラ簡易プレビュー / ② カードの順番登場＆3Dチルト光沢 /
+          ③ テーマ連動の動く背景 / ④ ★星パーティクル＆再生ボタン波紋 / ⑤ 画面・モーダル切替フェード
+        </p>
+
+        <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
+          {UI_ANIMATION_OPTIONS.map((opt) => {
+            const isSelected = opt.id === currentAnimation;
+            const isSaving = savingKey === `anim:${opt.id}`;
+
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                disabled={savingKey !== null}
+                onClick={() => handleSelectAnimation(opt.id)}
+                className={`flex flex-col rounded-xl border p-3.5 text-left transition ${
+                  isSelected
+                    ? 'border-indigo-600 bg-indigo-50/40 ring-2 ring-indigo-500/30'
+                    : 'border-slate-200 bg-slate-50/50 hover:border-indigo-300 hover:bg-white'
+                } disabled:cursor-wait`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-bold text-slate-900">{opt.label}</span>
+                    <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                      {opt.badge}
+                    </span>
+                  </div>
+                  {isSaving ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
+                  ) : isSelected ? (
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-semibold text-white">
+                      <Check className="h-3 w-3" />
+                      適用中
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600">
+                  {opt.description}
+                </p>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -214,14 +343,14 @@ export function ThemeManagerPanel({
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {UI_THEMES.map((theme) => {
           const isSelected = theme.id === currentTheme;
-          const isSaving = savingThemeId === theme.id;
+          const isSaving = savingKey === `theme:${theme.id}`;
 
           return (
             <button
               key={theme.id}
               type="button"
-              disabled={savingThemeId !== null}
-              onClick={() => void handleSelectTheme(theme.id)}
+              disabled={savingKey !== null}
+              onClick={() => handleSelectTheme(theme.id)}
               className={`group flex flex-col rounded-xl border p-4 text-left shadow-xs transition ${
                 isSelected
                   ? 'border-indigo-600 bg-indigo-50/40 ring-2 ring-indigo-500/30'
@@ -238,7 +367,7 @@ export function ThemeManagerPanel({
                       {theme.badge}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-[11px] font-mono text-slate-400">
+                  <p className="mt-0.5 font-mono text-[11px] text-slate-400">
                     {theme.englishName}
                   </p>
                 </div>

@@ -14,7 +14,7 @@ import type {
   ThumbnailGenerateJobRequest,
 } from '../types/admin';
 import type { ProblemDetail, SearchPreset } from '../types/movie';
-import type { UiThemeId } from '../types/theme';
+import type { UiAnimationLevel, UiThemeId } from '../types/theme';
 import { ApiError } from './movieApi';
 
 const DEFAULT_API_BASE = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080').replace(
@@ -187,14 +187,22 @@ export const adminApi = {
     );
   },
 
-  getUiTheme(baseUrl?: string): Promise<{ theme: string }> {
-    return requestJson<{ theme: string }>('/api/v1/ui-theme', { method: 'GET' }, baseUrl);
+  getUiTheme(baseUrl?: string): Promise<{ theme: string; animation?: string }> {
+    return requestJson<{ theme: string; animation?: string }>(
+      '/api/v1/ui-theme',
+      { method: 'GET' },
+      baseUrl,
+    );
   },
 
-  updateUiTheme(theme: UiThemeId, baseUrl?: string): Promise<{ theme: string }> {
-    return requestJson<{ theme: string }>(
+  updateUiTheme(
+    theme: UiThemeId,
+    animation?: UiAnimationLevel,
+    baseUrl?: string,
+  ): Promise<{ theme: string; animation?: string }> {
+    return requestJson<{ theme: string; animation?: string }>(
       '/api/v1/admin/ui-theme',
-      { method: 'PUT', body: JSON.stringify({ theme }) },
+      { method: 'PUT', body: JSON.stringify(animation ? { theme, animation } : { theme }) },
       baseUrl,
     );
   },

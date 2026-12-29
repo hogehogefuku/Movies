@@ -19,6 +19,7 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { movieApi } from '../api/movieApi';
 import type { Movie, MovieStatsRequest, MovieStreamInfo } from '../types/movie';
+import type { UiAnimationLevel } from '../types/theme';
 import {
   buildMovieHlsUrl,
   buildMovieStreamUrl,
@@ -28,6 +29,7 @@ import {
   isTranscodeStreamablePath,
 } from '../utils/format';
 import { HlsVideoPlayer } from './HlsVideoPlayer';
+import { StarBurst } from './StarBurst';
 
 interface MovieDetailViewProps {
   movie: Movie;
@@ -35,6 +37,7 @@ interface MovieDetailViewProps {
   savingStats: boolean;
   hasPrev: boolean;
   hasNext: boolean;
+  animationLevel?: UiAnimationLevel;
   onBack: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -58,6 +61,7 @@ export function MovieDetailView({
   savingStats,
   hasPrev,
   hasNext,
+  animationLevel = 'subtle',
   onBack,
   onPrev,
   onNext,
@@ -78,6 +82,10 @@ export function MovieDetailView({
   const [hlsElapsedSec, setHlsElapsedSec] = useState(0);
   const [hlsLoading, setHlsLoading] = useState(false);
   const [draggingSeekSec, setDraggingSeekSec] = useState<number | null>(null);
+  const [starBurst, setStarBurst] = useState<{ level: number; key: number }>({
+    level: -1,
+    key: 0,
+  });
   const countedInViewRef = useRef(false);
   const requestSeqRef = useRef(0);
 
@@ -216,6 +224,9 @@ export function MovieDetailView({
 
   const handleStarClick = (level: number) => {
     const nextLevel = movie.favoriteLevel === level ? 0 : level;
+    if (nextLevel > 0) {
+      setStarBurst((prev) => ({ level, key: prev.key + 1 }));
+    }
     void onUpdateFavoriteInline(movie, nextLevel);
   };
 
@@ -241,7 +252,7 @@ export function MovieDetailView({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="anim-view-enter space-y-4">
       {/* Title */}
       <h2 className="text-2xl font-bold tracking-tight text-slate-900 break-words">
         {movie.title}
@@ -383,6 +394,7 @@ export function MovieDetailView({
               {Array.from({ length: starCount }, (_, idx) => {
                 const level = idx + 1;
                 const filled = level <= movie.favoriteLevel;
+                const isBursting = starBurst.level === level && starBurst.key > 0;
                 return (
                   <button
                     key={level}
@@ -394,15 +406,19 @@ export function MovieDetailView({
                         ? 'クリックで 0 に戻して即保存'
                         : `クリックでお気に入り度を ${level} に即保存`
                     }
-                    className="rounded p-0.5 transition hover:scale-110 disabled:opacity-50"
+                    className="relative rounded p-0.5 transition hover:scale-110 disabled:opacity-50"
                   >
                     <Star
-                      className={`h-5 w-5 ${
+                      key={isBursting ? starBurst.key : 'idle'}
+                      className={`h-5 w-5 ${isBursting ? 'anim-star-pop' : ''} ${
                         filled
                           ? 'fill-amber-400 text-amber-500'
                           : 'text-slate-300 hover:text-amber-300'
                       }`}
                     />
+                    {isBursting && (
+                      <StarBurst burstKey={starBurst.key} animationLevel={animationLevel} />
+                    )}
                   </button>
                 );
               })}

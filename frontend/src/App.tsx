@@ -34,10 +34,16 @@ import {
   type ValidationErrorDetail,
 } from './types/movie';
 import {
+  applyUiAnimation,
   applyUiTheme,
+  normalizeUiAnimationLevel,
   normalizeUiThemeId,
+  readCachedUiAnimation,
   readCachedUiTheme,
+  writeCachedUiAnimation,
   writeCachedUiTheme,
+  type UiAnimationLevel,
+  type UiAppearanceSettings,
   type UiThemeId,
 } from './types/theme';
 import { buildVlcLaunchUrl } from './utils/format';
@@ -95,6 +101,7 @@ export default function App() {
   const [allMovies, setAllMovies] = useState<Movie[]>([]);
   const [searchPresets, setSearchPresets] = useState<SearchPreset[]>([]);
   const [uiTheme, setUiTheme] = useState<UiThemeId>(() => readCachedUiTheme());
+  const [uiAnimation, setUiAnimation] = useState<UiAnimationLevel>(() => readCachedUiAnimation());
   const [initialized, setInitialized] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -173,21 +180,28 @@ export default function App() {
     void loadAllMovies(false);
   }, [loadAllMovies]);
 
-  // Apply active UI theme to <html data-theme="...">
+  // Apply active UI theme & animation level to <html>
   useEffect(() => {
     applyUiTheme(uiTheme);
   }, [uiTheme]);
 
-  // Sync shared UI theme from backend on startup
+  useEffect(() => {
+    applyUiAnimation(uiAnimation);
+  }, [uiAnimation]);
+
+  // Sync shared UI theme & animation from backend on startup
   useEffect(() => {
     let active = true;
     adminApi
       .getUiTheme()
       .then((res) => {
         if (active) {
-          const next = normalizeUiThemeId(res.theme);
-          setUiTheme(next);
-          writeCachedUiTheme(next);
+          const nextTheme = normalizeUiThemeId(res.theme);
+          const nextAnim = normalizeUiAnimationLevel(res.animation);
+          setUiTheme(nextTheme);
+          setUiAnimation(nextAnim);
+          writeCachedUiTheme(nextTheme);
+          writeCachedUiAnimation(nextAnim);
         }
       })
       .catch(() => {
@@ -196,6 +210,13 @@ export default function App() {
     return () => {
       active = false;
     };
+  }, []);
+
+  const handleAppearanceChanged = useCallback((next: UiAppearanceSettings) => {
+    setUiTheme(next.theme);
+    setUiAnimation(next.animation);
+    writeCachedUiTheme(next.theme);
+    writeCachedUiAnimation(next.animation);
   }, []);
 
   // Load search preset chips from backend API (fallback to static public/search-presets.json)
@@ -538,30 +559,35 @@ export default function App() {
       {/* Main */}
       <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-6 sm:px-6">
         {section === 'images' ? (
-          <PictureCatalogView
-            folderPath={imagePath}
-            onNavigateFolderPath={(nextPath) => navigateSection('images', nextPath)}
-            onNotify={showToast}
-          />
+          <div key="section-images" className="anim-view-enter">
+            <PictureCatalogView
+              folderPath={imagePath}
+              animationLevel={uiAnimation}
+              onNavigateFolderPath={(nextPath) => navigateSection('images', nextPath)}
+              onNotify={showToast}
+            />
+          </div>
         ) : section === 'admin' ? (
-          <AdminView
-            onBackToVideos={() => navigateSection('videos')}
-            onNotify={showToast}
-            onRefreshMovies={() => void loadAllMovies(false)}
-            onSearchPresetsUpdated={(next) => setSearchPresets(next)}
-            currentTheme={uiTheme}
-            onThemeChanged={(next) => {
-              setUiTheme(next);
-              writeCachedUiTheme(next);
-            }}
-          />
+          <div key="section-admin" className="anim-view-enter">
+            <AdminView
+              onBackToVideos={() => navigateSection('videos')}
+              onNotify={showToast}
+              onRefreshMovies={() => void loadAllMovies(false)}
+              onSearchPresetsUpdated={(next) => setSearchPresets(next)}
+              currentTheme={uiTheme}
+              currentAnimation={uiAnimation}
+              onAppearanceChanged={handleAppearanceChanged}
+            />
+          </div>
         ) : selectedMovie ? (
           <MovieDetailView
+            key={`movie-detail-${selectedMovie.id}`}
             movie={selectedMovie}
             busyUid={busyUid}
             savingStats={modalSaving}
             hasPrev={selectedIndex > 0}
             hasNext={selectedIndex >= 0 && selectedIndex < filteredMovies.length - 1}
+            animationLevel={uiAnimation}
             onBack={() => setSelectedMovieId(null)}
             onPrev={() => {
               if (selectedIndex > 0) {
@@ -646,8 +672,10 @@ export default function App() {
                     />
                   ) : (
                     <MovieCards
+                      key={`cards-p${safePage}-s${pageSize}-${sortField}-${sortDirection}`}
                       movies={pagedMovies}
                       busyUid={busyUid}
+                      animationLevel={uiAnimation}
                       onSelectMovie={(movie) => setSelectedMovieId(movie.id)}
                       onEditStats={(movie) => {
                         setModalError(null);
@@ -678,6 +706,7 @@ export default function App() {
           movie={statsTarget}
           saving={modalSaving}
           errorMessage={modalError}
+          animationLevel={uiAnimation}
           onClose={() => setStatsTarget(null)}
           onSave={handleSaveStats}
         />
@@ -697,7 +726,7 @@ export default function App() {
       {/* Toast */}
       {toast && (
         <div
-          className={`fixed right-5 bottom-5 z-50 flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium shadow-lg ${
+          className={`anim-toast-enter fixed right-5 bottom-5 z-50 flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium shadow-lg ${
             toast.type === 'success' ? 'bg-slate-900 text-white' : 'bg-rose-600 text-white'
           }`}
         >

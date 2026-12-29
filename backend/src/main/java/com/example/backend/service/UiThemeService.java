@@ -22,8 +22,10 @@ import tools.jackson.databind.json.JsonMapper;
 public class UiThemeService {
 
     public static final String DEFAULT_THEME = "classic";
+    public static final String DEFAULT_ANIMATION = "subtle";
     public static final Set<String> ALLOWED_THEMES =
             Set.of("classic", "cinema", "cyber", "midnight", "cafe", "retro90s");
+    public static final Set<String> ALLOWED_ANIMATIONS = Set.of("off", "subtle", "rich");
 
     private static final Logger LOG = LoggerFactory.getLogger(UiThemeService.class);
 
@@ -52,15 +54,23 @@ public class UiThemeService {
         } finally {
             lock.readLock().unlock();
         }
-        return new UiThemeResponse(DEFAULT_THEME);
+        return new UiThemeResponse(DEFAULT_THEME, DEFAULT_ANIMATION);
     }
 
-    public UiThemeResponse saveTheme(String rawTheme) {
-        String normalized = normalizeAndValidate(rawTheme);
-        UiThemeResponse response = new UiThemeResponse(normalized);
+    public UiThemeResponse saveTheme(String rawTheme, String rawAnimation) {
+        String normalizedTheme = normalizeAndValidateTheme(rawTheme);
 
         lock.writeLock().lock();
         try {
+            String currentAnimation =
+                    Files.isRegularFile(storagePath)
+                            ? readFromPath(storagePath).animation()
+                            : DEFAULT_ANIMATION;
+            String normalizedAnimation =
+                    rawAnimation == null
+                            ? currentAnimation
+                            : normalizeAndValidateAnimation(rawAnimation);
+            UiThemeResponse response = new UiThemeResponse(normalizedTheme, normalizedAnimation);
             writeAtomically(response);
             return response;
         } catch (IOException ex) {
@@ -71,7 +81,7 @@ public class UiThemeService {
         }
     }
 
-    private String normalizeAndValidate(String rawTheme) {
+    private String normalizeAndValidateTheme(String rawTheme) {
         if (rawTheme == null) {
             throw new InvalidRangeException("テーマ ID は必須です。");
         }
@@ -82,21 +92,37 @@ public class UiThemeService {
         return normalized;
     }
 
+    private String normalizeAndValidateAnimation(String rawAnimation) {
+        String normalized = rawAnimation.trim().toLowerCase(Locale.ROOT);
+        if (!ALLOWED_ANIMATIONS.contains(normalized)) {
+            throw new InvalidRangeException("未対応のアニメーション設定です: " + rawAnimation);
+        }
+        return normalized;
+    }
+
     private UiThemeResponse readFromPath(Path path) {
         try {
             String json = Files.readString(path, StandardCharsets.UTF_8);
             UiThemeResponse parsed = jsonMapper.readValue(json, UiThemeResponse.class);
-            if (parsed != null && parsed.theme() != null) {
-                String normalized = parsed.theme().trim().toLowerCase(Locale.ROOT);
-                if (ALLOWED_THEMES.contains(normalized)) {
-                    return new UiThemeResponse(normalized);
-                }
+            if (parsed == null) {
+                return new UiThemeResponse(DEFAULT_THEME, DEFAULT_ANIMATION);
             }
-            return new UiThemeResponse(DEFAULT_THEME);
+            String theme = sanitizeValue(parsed.theme(), ALLOWED_THEMES, DEFAULT_THEME);
+            String animation =
+                    sanitizeValue(parsed.animation(), ALLOWED_ANIMATIONS, DEFAULT_ANIMATION);
+            return new UiThemeResponse(theme, animation);
         } catch (Exception ex) {
             LOG.warn("Failed to read UI theme from {}: {}", path, ex.getMessage());
-            return new UiThemeResponse(DEFAULT_THEME);
+            return new UiThemeResponse(DEFAULT_THEME, DEFAULT_ANIMATION);
         }
+    }
+
+    private String sanitizeValue(String raw, Set<String> allowed, String fallback) {
+        if (raw == null) {
+            return fallback;
+        }
+        String normalized = raw.trim().toLowerCase(Locale.ROOT);
+        return allowed.contains(normalized) ? normalized : fallback;
     }
 
     private void writeAtomically(UiThemeResponse response) throws IOException {

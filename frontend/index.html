@@ -3,6 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" href="./favicon.svg" />
     <title>Movies Manager</title>
     <script>
       (function () {
@@ -11,6 +13,9 @@
           if (t && /^(classic|cinema|cyber|midnight|cafe|retro90s)$/.test(t)) {
             document.documentElement.dataset.theme = t;
           }
+          var a = localStorage.getItem('movies-manager:ui-animation');
+          document.documentElement.dataset.anim =
+            a && /^(off|subtle|rich)$/.test(a) ? a : 'subtle';
         } catch (e) {}
       })();
     </script>

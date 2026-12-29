@@ -1,4 +1,5 @@
 export type UiThemeId = 'classic' | 'cinema' | 'cyber' | 'midnight' | 'cafe' | 'retro90s';
+export type UiAnimationLevel = 'off' | 'subtle' | 'rich';
 
 export interface UiThemePreviewPalette {
   pageBg: string;
@@ -24,8 +25,45 @@ export interface UiThemeDefinition {
   preview: UiThemePreviewPalette;
 }
 
+export interface UiAnimationOption {
+  id: UiAnimationLevel;
+  label: string;
+  badge: string;
+  description: string;
+}
+
+export interface UiAppearanceSettings {
+  theme: UiThemeId;
+  animation: UiAnimationLevel;
+}
+
 export const DEFAULT_UI_THEME: UiThemeId = 'classic';
+export const DEFAULT_UI_ANIMATION: UiAnimationLevel = 'subtle';
 export const UI_THEME_STORAGE_KEY = 'movies-manager:ui-theme';
+export const UI_ANIMATION_STORAGE_KEY = 'movies-manager:ui-animation';
+
+export const UI_ANIMATION_OPTIONS: readonly UiAnimationOption[] = [
+  {
+    id: 'off',
+    label: 'OFF（なし）',
+    badge: '省電力',
+    description: 'すべてのアニメーション演出をオフにして、パッと静的に切り替えます。',
+  },
+  {
+    id: 'subtle',
+    label: 'さりげなく',
+    badge: '標準',
+    description:
+      'ホバー時の3×10パラパラプレビュー、滑らかな画面・カードフェード、★クリック演出、控えめな背景演出。',
+  },
+  {
+    id: 'rich',
+    label: 'リッチ（全部入り）',
+    badge: 'おすすめ',
+    description:
+      '3Dチルト＆ホログラム光沢、順番にふわっと登場、高速パラパラプレビュー、★星パーティクル、テーマ連動の動く背景フル演出！',
+  },
+] as const;
 
 export const UI_THEMES: readonly UiThemeDefinition[] = [
   {
@@ -157,9 +195,14 @@ export const UI_THEMES: readonly UiThemeDefinition[] = [
 ] as const;
 
 const VALID_THEME_SET = new Set<string>(UI_THEMES.map((item) => item.id));
+const VALID_ANIMATION_SET = new Set<string>(UI_ANIMATION_OPTIONS.map((item) => item.id));
 
 export function isUiThemeId(value: unknown): value is UiThemeId {
   return typeof value === 'string' && VALID_THEME_SET.has(value);
+}
+
+export function isUiAnimationLevel(value: unknown): value is UiAnimationLevel {
+  return typeof value === 'string' && VALID_ANIMATION_SET.has(value);
 }
 
 export function normalizeUiThemeId(value: unknown): UiThemeId {
@@ -172,8 +215,22 @@ export function normalizeUiThemeId(value: unknown): UiThemeId {
   return DEFAULT_UI_THEME;
 }
 
+export function normalizeUiAnimationLevel(value: unknown): UiAnimationLevel {
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (isUiAnimationLevel(normalized)) {
+      return normalized;
+    }
+  }
+  return DEFAULT_UI_ANIMATION;
+}
+
 export function getUiThemeDefinition(themeId: UiThemeId): UiThemeDefinition {
   return UI_THEMES.find((item) => item.id === themeId) ?? UI_THEMES[0];
+}
+
+export function getUiAnimationOption(level: UiAnimationLevel): UiAnimationOption {
+  return UI_ANIMATION_OPTIONS.find((item) => item.id === level) ?? UI_ANIMATION_OPTIONS[1];
 }
 
 export function applyUiTheme(themeId: UiThemeId): void {
@@ -181,6 +238,13 @@ export function applyUiTheme(themeId: UiThemeId): void {
     return;
   }
   document.documentElement.dataset.theme = themeId;
+}
+
+export function applyUiAnimation(level: UiAnimationLevel): void {
+  if (typeof document === 'undefined') {
+    return;
+  }
+  document.documentElement.dataset.anim = level;
 }
 
 export function readCachedUiTheme(): UiThemeId {
@@ -200,6 +264,28 @@ export function writeCachedUiTheme(themeId: UiThemeId): void {
   }
   try {
     window.localStorage.setItem(UI_THEME_STORAGE_KEY, themeId);
+  } catch {
+    // Ignore storage quota / private mode errors
+  }
+}
+
+export function readCachedUiAnimation(): UiAnimationLevel {
+  if (typeof window === 'undefined') {
+    return DEFAULT_UI_ANIMATION;
+  }
+  try {
+    return normalizeUiAnimationLevel(window.localStorage.getItem(UI_ANIMATION_STORAGE_KEY));
+  } catch {
+    return DEFAULT_UI_ANIMATION;
+  }
+}
+
+export function writeCachedUiAnimation(level: UiAnimationLevel): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    window.localStorage.setItem(UI_ANIMATION_STORAGE_KEY, level);
   } catch {
     // Ignore storage quota / private mode errors
   }

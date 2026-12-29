@@ -592,18 +592,21 @@ class MovieApiIntegrationTest {
 
             mockMvc.perform(get("/api/v1/ui-theme"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.theme").value("classic"));
+                    .andExpect(jsonPath("$.theme").value("classic"))
+                    .andExpect(jsonPath("$.animation").value("subtle"));
 
             mockMvc.perform(
                             put("/api/v1/admin/ui-theme")
                                     .contentType(MediaType.APPLICATION_JSON)
-                                    .content("{\"theme\":\"cyber\"}"))
+                                    .content("{\"theme\":\"cyber\",\"animation\":\"rich\"}"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.theme").value("cyber"));
+                    .andExpect(jsonPath("$.theme").value("cyber"))
+                    .andExpect(jsonPath("$.animation").value("rich"));
 
             mockMvc.perform(get("/api/v1/ui-theme"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.theme").value("cyber"));
+                    .andExpect(jsonPath("$.theme").value("cyber"))
+                    .andExpect(jsonPath("$.animation").value("rich"));
 
             mockMvc.perform(get("/api/v1/admin/duplicates/latest"))
                     .andExpect(status().isOk())

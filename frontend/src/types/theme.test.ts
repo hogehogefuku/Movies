@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_UI_ANIMATION,
   DEFAULT_UI_THEME,
+  UI_ANIMATION_OPTIONS,
   UI_THEMES,
+  getUiAnimationOption,
   getUiThemeDefinition,
+  isUiAnimationLevel,
   isUiThemeId,
+  normalizeUiAnimationLevel,
   normalizeUiThemeId,
 } from './theme';
 
@@ -25,6 +30,20 @@ describe('theme utilities', () => {
     expect(normalizeUiThemeId('  CYBER ')).toBe('cyber');
     expect(normalizeUiThemeId('invalid')).toBe('classic');
     expect(normalizeUiThemeId(undefined)).toBe('classic');
+  });
+
+  it('validates and normalizes animation levels with subtle fallback', () => {
+    expect(UI_ANIMATION_OPTIONS).toHaveLength(3);
+    expect(DEFAULT_UI_ANIMATION).toBe('subtle');
+    expect(isUiAnimationLevel('off')).toBe(true);
+    expect(isUiAnimationLevel('subtle')).toBe(true);
+    expect(isUiAnimationLevel('rich')).toBe(true);
+    expect(isUiAnimationLevel('turbo')).toBe(false);
+
+    expect(normalizeUiAnimationLevel('  RICH ')).toBe('rich');
+    expect(normalizeUiAnimationLevel('invalid')).toBe('subtle');
+    expect(normalizeUiAnimationLevel(undefined)).toBe('subtle');
+    expect(getUiAnimationOption('rich').label).toContain('リッチ');
   });
 
   it('returns matching theme metadata', () => {

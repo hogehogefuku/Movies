@@ -159,7 +159,7 @@ public class AdminController {
 
     @PutMapping("/ui-theme")
     public UiThemeResponse updateUiTheme(@Valid @RequestBody UiThemeUpdateRequest request) {
-        return uiThemeService.saveTheme(request.theme());
+        return uiThemeService.saveTheme(request.theme(), request.animation());
     }
 
     @PostMapping("/jobs/movies-duplicate-scan")

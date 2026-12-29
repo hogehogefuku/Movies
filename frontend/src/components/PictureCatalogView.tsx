@@ -12,11 +12,21 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+} from 'react';
 import { ApiError } from '../api/movieApi';
 import { buildPictureFileUrl, pictureApi } from '../api/pictureApi';
 import type { SortDirection } from '../types/movie';
 import type { Picture, PictureSortField, PictureStatsRequest } from '../types/picture';
+import type { UiAnimationLevel } from '../types/theme';
 import { getAccessTier, splitKeywords, type AccessTier } from '../utils/format';
 import { parseSearchQuery } from '../utils/movieFilter';
 import { Pagination } from './Pagination';
@@ -55,12 +65,14 @@ const PICTURE_SORT_OPTIONS: {
 
 interface PictureCatalogViewProps {
   folderPath: string;
+  animationLevel?: UiAnimationLevel;
   onNavigateFolderPath: (nextPath: string) => void;
   onNotify: (type: 'success' | 'error', message: string) => void;
 }
 
 export function PictureCatalogView({
   folderPath,
+  animationLevel = 'subtle',
   onNavigateFolderPath,
   onNotify,
 }: PictureCatalogViewProps) {
@@ -474,17 +486,46 @@ export function PictureCatalogView({
 
           {viewMode === 'card' ? (
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-              {pagedPictures.map((item) => {
+              {pagedPictures.map((item, idx) => {
                 const tier = getAccessTier(item.accessCount);
                 const end = item.endPage ?? item.pageCount;
                 const visiblePages = Math.max(0, end - (item.startPage || 1) + 1);
+                const staggerDelay =
+                  animationLevel === 'rich' ? Math.min(idx * 28, 420) : Math.min(idx * 16, 200);
+                const handleTiltMove = (e: MouseEvent<HTMLButtonElement>) => {
+                  if (animationLevel !== 'rich') {
+                    return;
+                  }
+                  const el = e.currentTarget;
+                  const rect = el.getBoundingClientRect();
+                  if (rect.width <= 0 || rect.height <= 0) {
+                    return;
+                  }
+                  const px = (e.clientX - rect.left) / rect.width;
+                  const py = (e.clientY - rect.top) / rect.height;
+                  el.dataset.tilting = 'true';
+                  el.style.setProperty('--tilt-rx', `${((0.5 - py) * 10).toFixed(2)}deg`);
+                  el.style.setProperty('--tilt-ry', `${((px - 0.5) * 12).toFixed(2)}deg`);
+                  el.style.setProperty('--glare-x', `${(px * 100).toFixed(1)}%`);
+                  el.style.setProperty('--glare-y', `${(py * 100).toFixed(1)}%`);
+                };
+                const handleTiltLeave = (e: MouseEvent<HTMLButtonElement>) => {
+                  const el = e.currentTarget;
+                  delete el.dataset.tilting;
+                  el.style.removeProperty('--tilt-rx');
+                  el.style.removeProperty('--tilt-ry');
+                };
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => setSelectedPictureId(item.id)}
-                    className={`group flex cursor-pointer flex-col overflow-hidden rounded-xl border text-left shadow-xs transition hover:-translate-y-0.5 hover:shadow-md ${CARD_TIER_CLASS[tier]}`}
+                    onMouseMove={handleTiltMove}
+                    onMouseLeave={handleTiltLeave}
+                    style={{ '--card-delay': `${staggerDelay}ms` } as CSSProperties}
+                    className={`anim-card-enter anim-tilt-card group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border text-left shadow-xs transition hover:-translate-y-0.5 hover:shadow-md ${CARD_TIER_CLASS[tier]}`}
                   >
+                    <div className="anim-tilt-glare" aria-hidden="true" />
                     <div className="relative aspect-[3/4] w-full overflow-hidden bg-slate-900">
                       {item.coverImage ? (
                         <img

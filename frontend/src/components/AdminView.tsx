@@ -30,7 +30,7 @@ import { SearchPresetEditor } from './SearchPresetEditor';
 import { ThemeManagerPanel } from './ThemeManagerPanel';
 import { ThumbnailFailurePanel } from './ThumbnailFailurePanel';
 import type { SearchPreset } from '../types/movie';
-import type { UiThemeId } from '../types/theme';
+import type { UiAnimationLevel, UiAppearanceSettings, UiThemeId } from '../types/theme';
 import type {
   AdminJob,
   AdminStatus,
@@ -48,7 +48,8 @@ interface AdminViewProps {
   onRefreshMovies: () => void;
   onSearchPresetsUpdated: (presets: SearchPreset[]) => void;
   currentTheme: UiThemeId;
-  onThemeChanged: (theme: UiThemeId) => void;
+  currentAnimation: UiAnimationLevel;
+  onAppearanceChanged: (next: UiAppearanceSettings) => void;
 }
 
 type AdminTab =
@@ -101,7 +102,8 @@ export function AdminView({
   onRefreshMovies,
   onSearchPresetsUpdated,
   currentTheme,
-  onThemeChanged,
+  currentAnimation,
+  onAppearanceChanged,
 }: AdminViewProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('movie-ingest');
   const [status, setStatus] = useState<AdminStatus | null>(null);
@@ -1444,12 +1446,15 @@ export function AdminView({
 
       {/* Tab 6: Appearance (UI Theme Switcher) */}
       {activeTab === 'appearance' && (
-        <ThemeManagerPanel
-          currentTheme={currentTheme}
-          onThemeChanged={onThemeChanged}
-          onNotify={onNotify}
-          onBackToVideos={onBackToVideos}
-        />
+        <div className="anim-view-enter">
+          <ThemeManagerPanel
+            currentTheme={currentTheme}
+            currentAnimation={currentAnimation}
+            onAppearanceChanged={onAppearanceChanged}
+            onNotify={onNotify}
+            onBackToVideos={onBackToVideos}
+          />
+        </div>
       )}
 
       {/* Live Job Monitor & Recent History */}

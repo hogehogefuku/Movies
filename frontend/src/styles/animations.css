@@ -1,0 +1,457 @@
+/* ============================================================================
+ * Movies Manager - Playful UI Animations (off / subtle / rich)
+ * ----------------------------------------------------------------------------
+ * Controlled via <html data-anim="off|subtle|rich"> and <html data-theme="...">
+ * 1. Thumbnail 3x10 Flipbook Hover Preview (handled in MovieCards.tsx + styles)
+ * 2. Staggered Card Entrance + 3D Tilt & Holographic Glare
+ * 3. Theme-Linked Living Ambient Background Effects
+ * 4. Favorite Star Burst Particles & Play Button Ripple
+ * 5. Smooth View / Tab / Modal / Toast Transitions
+ * ============================================================================ */
+
+#root {
+  position: relative;
+  z-index: 1;
+}
+
+/* ----------------------------------------------------------------------------
+ * Keyframes
+ * ---------------------------------------------------------------------------- */
+@keyframes animCardFadeUpSubtle {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes animCardFadeUpRich {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0) scale(0.95);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes animViewEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes animRetroPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes animModalBackdrop {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes animModalPop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes animToastSlide {
+  from {
+    opacity: 0;
+    transform: translate3d(18px, 8px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes animStarPop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.42) rotate(-10deg);
+  }
+  75% {
+    transform: scale(0.92) rotate(6deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes animStarParticleFly {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(var(--tx, 0px), var(--ty, -18px), 0) scale(0.15);
+  }
+}
+
+@keyframes animStarRingExpand {
+  0% {
+    opacity: 0.85;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.3);
+  }
+}
+
+@keyframes animPlayRipple {
+  0% {
+    box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(99, 102, 241, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(99, 102, 241, 0);
+  }
+}
+
+@keyframes animCinemaBreath {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes animCyberScan {
+  0% {
+    transform: translateY(-20vh);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.7;
+  }
+  90% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateY(120vh);
+    opacity: 0;
+  }
+}
+
+@keyframes animMidnightDrift {
+  0% {
+    transform: translate3d(-3%, -2%, 0) scale(1);
+    opacity: 0.65;
+  }
+  50% {
+    transform: translate3d(4%, 3%, 0) scale(1.08);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(-2%, 4%, 0) scale(0.98);
+    opacity: 0.7;
+  }
+}
+
+@keyframes animCafeWarmth {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    opacity: 0.85;
+    transform: translate3d(2%, 1%, 0);
+  }
+}
+
+@keyframes animRetroBlink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ----------------------------------------------------------------------------
+ * Feature 2: Staggered Card Entrance & 3D Tilt + Holographic Glare
+ * ---------------------------------------------------------------------------- */
+html[data-anim='subtle'] .anim-card-enter {
+  animation: animCardFadeUpSubtle 260ms ease-out both;
+  animation-delay: var(--card-delay, 0ms);
+}
+
+html[data-anim='rich'] .anim-card-enter {
+  animation: animCardFadeUpRich 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--card-delay, 0ms);
+}
+
+html[data-theme='retro90s'][data-anim='subtle'] .anim-card-enter,
+html[data-theme='retro90s'][data-anim='rich'] .anim-card-enter {
+  animation: animRetroPop 180ms steps(3) both;
+  animation-delay: var(--card-delay, 0ms);
+}
+
+/* 3D Tilt & Specular Holographic Glare (active in rich mode on non-retro themes) */
+.anim-tilt-glare {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  opacity: 0;
+  transition: opacity 220ms ease;
+  border-radius: inherit;
+}
+
+html[data-anim='rich']:not([data-theme='retro90s']) .anim-tilt-card {
+  position: relative;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms ease,
+    border-color 220ms ease;
+}
+
+html[data-anim='rich']:not([data-theme='retro90s']) .anim-tilt-card[data-tilting='true'] {
+  transform: perspective(860px) rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg))
+    translate3d(0, -5px, 0) scale(1.015) !important;
+  transition:
+    transform 70ms linear,
+    box-shadow 220ms ease,
+    border-color 220ms ease;
+}
+
+html[data-anim='rich']:not([data-theme='retro90s']) .anim-tilt-card[data-tilting='true'] .anim-tilt-glare {
+  opacity: 1;
+  background: radial-gradient(
+    circle 210px at var(--glare-x, 50%) var(--glare-y, 50%),
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0.1) 38%,
+    transparent 72%
+  );
+  mix-blend-mode: overlay;
+}
+
+/* ----------------------------------------------------------------------------
+ * Feature 3: Theme-Linked Living Ambient Background Effects
+ * ---------------------------------------------------------------------------- */
+html[data-anim='subtle'] body::before,
+html[data-anim='rich'] body::before,
+html[data-anim='rich'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Cinema: Breathing crimson theater spotlight */
+html[data-theme='cinema'][data-anim='subtle'] body::before {
+  background: radial-gradient(ellipse 65% 36% at 50% -6%, rgba(229, 9, 20, 0.18), transparent 70%);
+  animation: animCinemaBreath 9s ease-in-out infinite;
+}
+
+html[data-theme='cinema'][data-anim='rich'] body::before {
+  background: radial-gradient(ellipse 75% 42% at 50% -4%, rgba(229, 9, 20, 0.3), transparent 70%);
+  animation: animCinemaBreath 6.5s ease-in-out infinite;
+}
+
+html[data-theme='cinema'][data-anim='rich'] body::after {
+  background: radial-gradient(circle at 85% 95%, rgba(220, 38, 38, 0.14), transparent 45%);
+  animation: animCinemaBreath 8s ease-in-out infinite reverse;
+}
+
+/* Cyber: Neon scanline sweep + magenta/cyan aura */
+html[data-theme='cyber'][data-anim='subtle'] body::before {
+  height: 110px;
+  bottom: auto;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(34, 211, 238, 0.08) 50%,
+    transparent
+  );
+  animation: animCyberScan 10s linear infinite;
+}
+
+html[data-theme='cyber'][data-anim='rich'] body::before {
+  height: 150px;
+  bottom: auto;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(34, 211, 238, 0.16) 48%,
+    rgba(232, 121, 249, 0.12) 56%,
+    transparent
+  );
+  animation: animCyberScan 6.5s linear infinite;
+}
+
+html[data-theme='cyber'][data-anim='rich'] body::after {
+  background:
+    radial-gradient(circle at 12% 18%, rgba(6, 182, 212, 0.2), transparent 38%),
+    radial-gradient(circle at 88% 82%, rgba(232, 121, 249, 0.18), transparent 40%);
+  animation: animMidnightDrift 11s ease-in-out infinite alternate;
+}
+
+/* Midnight Glass: Drifting aurora light orbs */
+html[data-theme='midnight'][data-anim='subtle'] body::before {
+  background: radial-gradient(circle at 22% 18%, rgba(139, 92, 246, 0.22), transparent 42%);
+  animation: animMidnightDrift 16s ease-in-out infinite alternate;
+}
+
+html[data-theme='midnight'][data-anim='rich'] body::before {
+  background:
+    radial-gradient(circle at 20% 15%, rgba(139, 92, 246, 0.34), transparent 44%),
+    radial-gradient(circle at 80% 78%, rgba(56, 189, 248, 0.26), transparent 46%);
+  animation: animMidnightDrift 11s ease-in-out infinite alternate;
+}
+
+html[data-theme='midnight'][data-anim='rich'] body::after {
+  background: radial-gradient(circle at 75% 18%, rgba(99, 102, 241, 0.24), transparent 42%);
+  animation: animMidnightDrift 14s ease-in-out infinite alternate-reverse;
+}
+
+/* Cafe Paper: Warm sunlit glow */
+html[data-theme='cafe'][data-anim='subtle'] body::before,
+html[data-theme='cafe'][data-anim='rich'] body::before {
+  background: radial-gradient(circle at 16% 0%, rgba(245, 158, 11, 0.14), transparent 48%);
+  animation: animCafeWarmth 12s ease-in-out infinite;
+}
+
+html[data-theme='cafe'][data-anim='rich'] body::after {
+  background: radial-gradient(circle at 88% 92%, rgba(180, 83, 9, 0.12), transparent 44%);
+  animation: animCafeWarmth 15s ease-in-out infinite reverse;
+}
+
+/* Classic Light: Gentle ambient breath in rich mode only */
+html[data-theme='classic'][data-anim='rich'] body::before {
+  background:
+    radial-gradient(circle at 14% 8%, rgba(99, 102, 241, 0.08), transparent 40%),
+    radial-gradient(circle at 88% 88%, rgba(14, 165, 233, 0.07), transparent 40%);
+  animation: animMidnightDrift 16s ease-in-out infinite alternate;
+}
+
+/* Retro 90s: Blinking terminal underscore next to header title */
+html[data-theme='retro90s'][data-anim='subtle'] header h1::after,
+html[data-theme='retro90s'][data-anim='rich'] header h1::after {
+  content: '_';
+  margin-left: 2px;
+  animation: animRetroBlink 1s steps(1) infinite;
+}
+
+/* ----------------------------------------------------------------------------
+ * Feature 4: Star Burst Particles & Play Button Ripple
+ * ---------------------------------------------------------------------------- */
+html[data-anim='subtle'] .anim-star-pop,
+html[data-anim='rich'] .anim-star-pop {
+  animation: animStarPop 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.anim-star-particle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  pointer-events: none;
+  border-radius: 9999px;
+  animation: animStarParticleFly 540ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.anim-star-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  border: 2px solid #f59e0b;
+  border-radius: 9999px;
+  pointer-events: none;
+  animation: animStarRingExpand 460ms ease-out forwards;
+}
+
+html[data-anim='subtle'] .anim-play-btn:hover:not(:disabled),
+html[data-anim='rich'] .anim-play-btn:hover:not(:disabled) {
+  animation: animPlayRipple 1.15s ease-out infinite;
+  transform: scale(1.08);
+}
+
+html[data-anim='subtle'] .anim-play-btn:active:not(:disabled),
+html[data-anim='rich'] .anim-play-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+/* ----------------------------------------------------------------------------
+ * Feature 5: Smooth View / Tab / Modal / Toast Transitions
+ * ---------------------------------------------------------------------------- */
+html[data-anim='subtle'] .anim-view-enter {
+  animation: animViewEnter 220ms ease-out both;
+}
+
+html[data-anim='rich'] .anim-view-enter {
+  animation: animViewEnter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html[data-theme='retro90s'][data-anim='subtle'] .anim-view-enter,
+html[data-theme='retro90s'][data-anim='rich'] .anim-view-enter {
+  animation: animRetroPop 160ms steps(3) both;
+}
+
+html[data-anim='subtle'] .anim-modal-backdrop,
+html[data-anim='rich'] .anim-modal-backdrop {
+  animation: animModalBackdrop 180ms ease-out both;
+}
+
+html[data-anim='subtle'] .anim-modal-panel,
+html[data-anim='rich'] .anim-modal-panel {
+  animation: animModalPop 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html[data-theme='retro90s'][data-anim='subtle'] .anim-modal-panel,
+html[data-theme='retro90s'][data-anim='rich'] .anim-modal-panel {
+  animation: animRetroPop 150ms steps(3) both;
+}
+
+html[data-anim='subtle'] .anim-toast-enter,
+html[data-anim='rich'] .anim-toast-enter {
+  animation: animToastSlide 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}

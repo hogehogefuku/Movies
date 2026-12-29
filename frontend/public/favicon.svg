@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4f46e5" />
+      <stop offset="100%" stop-color="#7c3aed" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#bg)" />
+  <!-- Film strip frame -->
+  <rect x="10" y="13" width="44" height="38" rx="6" fill="none" stroke="#ffffff" stroke-width="3" stroke-opacity="0.92" />
+  <!-- Left film perforations -->
+  <rect x="13.5" y="18" width="4" height="5" rx="1" fill="#e0e7ff" />
+  <rect x="13.5" y="29.5" width="4" height="5" rx="1" fill="#e0e7ff" />
+  <rect x="13.5" y="41" width="4" height="5" rx="1" fill="#e0e7ff" />
+  <!-- Right film perforations -->
+  <rect x="46.5" y="18" width="4" height="5" rx="1" fill="#e0e7ff" />
+  <rect x="46.5" y="29.5" width="4" height="5" rx="1" fill="#e0e7ff" />
+  <rect x="46.5" y="41" width="4" height="5" rx="1" fill="#e0e7ff" />
+  <!-- Play triangle -->
+  <polygon points="27,22 27,42 42,32" fill="#ffffff" />
+</svg>

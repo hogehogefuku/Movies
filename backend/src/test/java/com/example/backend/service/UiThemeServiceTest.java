@@ -21,39 +21,51 @@ class UiThemeServiceTest {
     @TempDir Path tempDir;
 
     @Test
-    void defaultsToClassicThenPersistsAndReloadsTheme() {
+    void defaultsThenPersistsThemeAndAnimation() {
         Path storage = tempDir.resolve("data").resolve("ui-theme.json");
         UiThemeService service = new UiThemeService(storage, jsonMapper);
 
-        assertThat(service.getTheme()).isEqualTo(new UiThemeResponse("classic"));
+        assertThat(service.getTheme()).isEqualTo(new UiThemeResponse("classic", "subtle"));
 
-        UiThemeResponse saved = service.saveTheme("  CINEMA  ");
-        assertThat(saved).isEqualTo(new UiThemeResponse("cinema"));
+        UiThemeResponse saved = service.saveTheme("  CINEMA  ", "  RICH ");
+        assertThat(saved).isEqualTo(new UiThemeResponse("cinema", "rich"));
         assertThat(Files.isRegularFile(storage)).isTrue();
-        assertThat(service.getTheme()).isEqualTo(new UiThemeResponse("cinema"));
+        assertThat(service.getTheme()).isEqualTo(new UiThemeResponse("cinema", "rich"));
 
-        assertThat(service.saveTheme("retro90s")).isEqualTo(new UiThemeResponse("retro90s"));
-        assertThat(service.getTheme()).isEqualTo(new UiThemeResponse("retro90s"));
+        // Omitting animation preserves previously saved animation mode
+        assertThat(service.saveTheme("retro90s", null))
+                .isEqualTo(new UiThemeResponse("retro90s", "rich"));
+        assertThat(service.saveTheme("classic", "off"))
+                .isEqualTo(new UiThemeResponse("classic", "off"));
     }
 
     @Test
-    void rejectsInvalidThemesAndFallsBackOnCorruptOrUnknownFile() throws Exception {
+    void rejectsInvalidValuesAndFallsBackOnCorruptOrLegacyFile() throws Exception {
         Path storage = tempDir.resolve("ui-theme.json");
         UiThemeService service = new UiThemeService(storage, jsonMapper);
 
-        assertThatThrownBy(() -> service.saveTheme(null)).isInstanceOf(InvalidRangeException.class);
-        assertThatThrownBy(() -> service.saveTheme("   "))
+        assertThatThrownBy(() -> service.saveTheme(null, "subtle"))
                 .isInstanceOf(InvalidRangeException.class);
-        assertThatThrownBy(() -> service.saveTheme("unknown-theme"))
+        assertThatThrownBy(() -> service.saveTheme("   ", "subtle"))
+                .isInstanceOf(InvalidRangeException.class);
+        assertThatThrownBy(() -> service.saveTheme("unknown-theme", "subtle"))
+                .isInstanceOf(InvalidRangeException.class);
+        assertThatThrownBy(() -> service.saveTheme("classic", "turbo"))
                 .isInstanceOf(InvalidRangeException.class);
 
         Files.writeString(storage, "{not-valid-json", StandardCharsets.UTF_8);
-        assertThat(service.getTheme()).isEqualTo(new UiThemeResponse("classic"));
+        assertThat(service.getTheme()).isEqualTo(new UiThemeResponse("classic", "subtle"));
 
-        Files.writeString(storage, "{\"theme\":\"deleted-theme\"}", StandardCharsets.UTF_8);
-        assertThat(service.getTheme()).isEqualTo(new UiThemeResponse("classic"));
+        Files.writeString(
+                storage,
+                "{\"theme\":\"deleted-theme\",\"animation\":\"bad\"}",
+                StandardCharsets.UTF_8);
+        assertThat(service.getTheme()).isEqualTo(new UiThemeResponse("classic", "subtle"));
 
-        Files.writeString(storage, "{\"theme\":null}", StandardCharsets.UTF_8);
-        assertThat(service.getTheme()).isEqualTo(new UiThemeResponse("classic"));
+        Files.writeString(storage, "{\"theme\":\"cyber\"}", StandardCharsets.UTF_8);
+        assertThat(service.getTheme()).isEqualTo(new UiThemeResponse("cyber", "subtle"));
+
+        Files.writeString(storage, "null", StandardCharsets.UTF_8);
+        assertThat(service.getTheme()).isEqualTo(new UiThemeResponse("classic", "subtle"));
     }
 }
