@@ -1,0 +1,10 @@
+Windows Registry Editor Version 5.00
+ 
+[HKEY_CLASSES_ROOT\vlc]
+"URL Protocol"=""
+ 
+[HKEY_CLASSES_ROOT\vlc\shell\open]
+ 
+[HKEY_CLASSES_ROOT\vlc\shell\open\command]
+@="\"C:\\kidou\\kidou.bat\" \"%1\""
+

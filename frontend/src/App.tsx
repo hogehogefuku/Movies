@@ -7,8 +7,12 @@ import {
   LayoutGrid,
   Loader2,
   RefreshCw,
+  RotateCcw,
   Settings,
+  Shuffle,
+  Sparkles,
   Table as TableIcon,
+  X,
 } from 'lucide-react';
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { adminApi } from './api/adminApi';
@@ -46,6 +50,12 @@ import {
   type UiAppearanceSettings,
   type UiThemeId,
 } from './types/theme';
+import {
+  DAILY_PICKUP_COUNT,
+  formatDisplayDateKey,
+  formatLocalDateKey,
+  pickDailyMovies,
+} from './utils/dailyPickup';
 import { buildVlcLaunchUrl, isAppleMobileDevice } from './utils/format';
 import { filterAndSortMovies } from './utils/movieFilter';
 
@@ -93,6 +103,9 @@ export default function App() {
   const [filters, setFilters] = useState<FilterFormState>(INITIAL_FILTER_STATE);
   const deferredFilters = useDeferredValue(filters);
   const isAppleMobile = useMemo(() => isAppleMobileDevice(), []);
+  const [pickupActive, setPickupActive] = useState(false);
+  const [pickupDateKey, setPickupDateKey] = useState(() => formatLocalDateKey());
+  const [pickupReroll, setPickupReroll] = useState(0);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(() => (isAppleMobile ? 24 : 25));
   const [sortField, setSortField] = useState<SortField>('accessCount');
@@ -265,19 +278,44 @@ export default function App() {
     [allMovies, deferredFilters, sortField, sortDirection],
   );
 
-  const totalElements = filteredMovies.length;
-  const totalPages = Math.ceil(totalElements / pageSize);
+  const pickupMovies = useMemo(
+    () =>
+      pickupActive
+        ? pickDailyMovies(allMovies, pickupDateKey, DAILY_PICKUP_COUNT, pickupReroll)
+        : [],
+    [allMovies, pickupActive, pickupDateKey, pickupReroll],
+  );
+
+  const activeMovies = pickupActive ? pickupMovies : filteredMovies;
+  const totalElements = activeMovies.length;
+  const totalPages = pickupActive ? (totalElements > 0 ? 1 : 0) : Math.ceil(totalElements / pageSize);
   const safePage = totalPages > 0 ? Math.min(page, totalPages - 1) : 0;
   const pagedMovies = useMemo(() => {
+    if (pickupActive) {
+      return activeMovies;
+    }
     const start = safePage * pageSize;
-    return filteredMovies.slice(start, start + pageSize);
-  }, [filteredMovies, safePage, pageSize]);
+    return activeMovies.slice(start, start + pageSize);
+  }, [activeMovies, pageSize, pickupActive, safePage]);
 
   const selectedIndex = useMemo(
-    () => (selectedMovieId === null ? -1 : filteredMovies.findIndex((m) => m.id === selectedMovieId)),
-    [filteredMovies, selectedMovieId],
+    () => (selectedMovieId === null ? -1 : activeMovies.findIndex((m) => m.id === selectedMovieId)),
+    [activeMovies, selectedMovieId],
   );
-  const selectedMovie = selectedIndex >= 0 ? filteredMovies[selectedIndex] : null;
+  const selectedMovie = selectedIndex >= 0 ? activeMovies[selectedIndex] : null;
+
+  const handleToggleDailyPickup = () => {
+    const todayKey = formatLocalDateKey();
+    setPickupDateKey(todayKey);
+    setSelectedMovieId(null);
+    setPage(0);
+    if (pickupActive) {
+      setPickupActive(false);
+    } else {
+      setPickupReroll(0);
+      setPickupActive(true);
+    }
+  };
 
   const handleFiltersChange = (next: FilterFormState) => {
     setPage(0);
@@ -430,6 +468,7 @@ export default function App() {
               onClick={() => {
                 navigateSection('videos');
                 setSelectedMovieId(null);
+                setPickupActive(false);
               }}
               className="flex items-center gap-2.5 text-left"
             >
@@ -445,7 +484,9 @@ export default function App() {
                     <>
                       <Database className="h-3 w-3 text-emerald-600" />
                       {initialized
-                        ? `動画 ${allMovies.length.toLocaleString()} 件中 ${totalElements.toLocaleString()} 件表示`
+                        ? pickupActive
+                          ? `今日のピックアップ ${totalElements.toLocaleString()} 件表示（全 ${allMovies.length.toLocaleString()} 件中）`
+                          : `動画 ${allMovies.length.toLocaleString()} 件中 ${totalElements.toLocaleString()} 件表示`
                         : '全件データを読み込み中...'}
                     </>
                   ) : section === 'images' ? (
@@ -466,6 +507,7 @@ export default function App() {
                 onClick={() => {
                   navigateSection('videos');
                   setSelectedMovieId(null);
+                  setPickupActive(false);
                 }}
                 className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                   section === 'videos'
@@ -494,6 +536,21 @@ export default function App() {
           <div className="flex flex-wrap items-center gap-2">
             {section === 'videos' && (
               <>
+                <button
+                  type="button"
+                  disabled={!initialized || allMovies.length === 0}
+                  onClick={handleToggleDailyPickup}
+                  title="今日の日付をシードにして 24 本のおすすめ動画をランダム選出します"
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition disabled:opacity-50 ${
+                    pickupActive
+                      ? 'border-amber-500 bg-amber-500 font-semibold text-white shadow-xs hover:bg-amber-600'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  今日のピックアップ
+                </button>
+
                 <button
                   type="button"
                   disabled={loading}
@@ -587,17 +644,17 @@ export default function App() {
             busyUid={busyUid}
             savingStats={modalSaving}
             hasPrev={selectedIndex > 0}
-            hasNext={selectedIndex >= 0 && selectedIndex < filteredMovies.length - 1}
+            hasNext={selectedIndex >= 0 && selectedIndex < activeMovies.length - 1}
             animationLevel={uiAnimation}
             onBack={() => setSelectedMovieId(null)}
             onPrev={() => {
               if (selectedIndex > 0) {
-                setSelectedMovieId(filteredMovies[selectedIndex - 1].id);
+                setSelectedMovieId(activeMovies[selectedIndex - 1].id);
               }
             }}
             onNext={() => {
-              if (selectedIndex >= 0 && selectedIndex < filteredMovies.length - 1) {
-                setSelectedMovieId(filteredMovies[selectedIndex + 1].id);
+              if (selectedIndex >= 0 && selectedIndex < activeMovies.length - 1) {
+                setSelectedMovieId(activeMovies[selectedIndex + 1].id);
               }
             }}
             onUpdateFavoriteInline={handleUpdateFavoriteInline}
@@ -612,19 +669,75 @@ export default function App() {
           />
         ) : (
           <>
-            <SearchFilterBar
-              filters={filters}
-              presets={searchPresets}
-              sortField={sortField}
-              sortDirection={sortDirection}
-              pageSize={pageSize}
-              onFiltersChange={handleFiltersChange}
-              onClearQuery={handleClearQuery}
-              onSortChange={handleSortChange}
-              onPageSizeChange={handlePageSizeChange}
-            />
+            {pickupActive ? (
+              <div className="anim-view-enter flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50/70 px-4 py-3.5 shadow-xs">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-xs">
+                    <Sparkles className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-sm font-bold text-slate-900">
+                        今日のピックアップ（{formatDisplayDateKey(pickupDateKey)}）
+                      </h2>
+                      {pickupReroll > 0 && (
+                        <span className="rounded-full border border-amber-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                          引き直し #{pickupReroll}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-600">
+                      全 {allMovies.length.toLocaleString()} 件から日付シードで{' '}
+                      {totalElements.toLocaleString()} 本をランダム選出しています（同じ日なら PC・iPad
+                      共通のラインナップ）。
+                    </p>
+                  </div>
+                </div>
 
-            {(loadError || rangeError) && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPickupReroll((prev) => prev + 1)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                  >
+                    <Shuffle className="h-3.5 w-3.5" />
+                    別の 24 本を引く
+                  </button>
+                  {pickupReroll > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setPickupReroll(0)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      今日の固定 24 本に戻す
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPickupActive(false)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    通常一覧に戻る
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <SearchFilterBar
+                filters={filters}
+                presets={searchPresets}
+                sortField={sortField}
+                sortDirection={sortDirection}
+                pageSize={pageSize}
+                onFiltersChange={handleFiltersChange}
+                onClearQuery={handleClearQuery}
+                onSortChange={handleSortChange}
+                onPageSizeChange={handlePageSizeChange}
+              />
+            )}
+
+            {(loadError || (!pickupActive && rangeError)) && (
               <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
                 <AlertCircle className="h-4 w-4 shrink-0" />
                 <span>{loadError ?? rangeError}</span>
@@ -636,22 +749,24 @@ export default function App() {
                 <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
                 全動画データを DB から読み込み中...
               </div>
-            ) : totalElements === 0 && !rangeError ? (
+            ) : totalElements === 0 && (pickupActive || !rangeError) ? (
               <div className="rounded-xl border border-slate-200 bg-white py-16 text-center text-sm text-slate-500">
                 条件に一致する動画が見つかりませんでした。検索条件を変更してお試しください。
               </div>
             ) : totalElements > 0 ? (
               <>
-                <Pagination
-                  page={safePage}
-                  size={pageSize}
-                  totalElements={totalElements}
-                  totalPages={totalPages}
-                  loading={loading}
-                  onPageChange={setPage}
-                />
+                {!pickupActive && (
+                  <Pagination
+                    page={safePage}
+                    size={pageSize}
+                    totalElements={totalElements}
+                    totalPages={totalPages}
+                    loading={loading}
+                    onPageChange={setPage}
+                  />
+                )}
 
-                <div className={isFilteringStale ? 'opacity-70 transition-opacity' : ''}>
+                <div className={!pickupActive && isFilteringStale ? 'opacity-70 transition-opacity' : ''}>
                   {viewMode === 'table' ? (
                     <MovieTable
                       movies={pagedMovies}
@@ -673,7 +788,11 @@ export default function App() {
                     />
                   ) : (
                     <MovieCards
-                      key={`cards-p${safePage}-s${pageSize}-${sortField}-${sortDirection}`}
+                      key={
+                        pickupActive
+                          ? `pickup-${pickupDateKey}-${pickupReroll}`
+                          : `cards-p${safePage}-s${pageSize}-${sortField}-${sortDirection}`
+                      }
                       movies={pagedMovies}
                       busyUid={busyUid}
                       animationLevel={uiAnimation}
@@ -687,14 +806,16 @@ export default function App() {
                   )}
                 </div>
 
-                <Pagination
-                  page={safePage}
-                  size={pageSize}
-                  totalElements={totalElements}
-                  totalPages={totalPages}
-                  loading={loading}
-                  onPageChange={setPage}
-                />
+                {!pickupActive && (
+                  <Pagination
+                    page={safePage}
+                    size={pageSize}
+                    totalElements={totalElements}
+                    totalPages={totalPages}
+                    loading={loading}
+                    onPageChange={setPage}
+                  />
+                )}
               </>
             ) : null}
           </>

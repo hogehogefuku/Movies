@@ -5,7 +5,10 @@ import {
   buildMovieStreamUrl,
   buildMovieTranscodeUrl,
   buildThumbnailUrl,
+  buildVlcCloseAllUrl,
+  buildVlcGridLaunchUrl,
   buildVlcLaunchUrl,
+  buildVlcSameMovieGridEntries,
   canUseVlcPlayback,
   formatDuration,
   getAccessTier,
@@ -40,6 +43,19 @@ describe('buildVlcLaunchUrl', () => {
     expect(decodeURIComponent(url.replace(/^[a-zA-Z]+:/, ''))).toBe(
       'C:\\movies\\demo.mp4 --start-time=125',
     );
+  });
+
+  it('builds 6-window staggered grid launch URL (segments 2..7 of 7) and close-all URL', () => {
+    const entries = buildVlcSameMovieGridEntries('\\\\192.168.1.50\\Vol2\\demo.mp4', 700);
+    expect(entries).toHaveLength(6);
+    expect(entries.map((e) => e.startTimeSeconds ?? 0)).toEqual([100, 200, 300, 400, 500, 600]);
+
+    const gridUrl = buildVlcGridLaunchUrl(entries, 'vlc');
+    expect(gridUrl.startsWith('vlc:')).toBe(true);
+    const decoded = decodeURIComponent(gridUrl.replace(/^vlc:/, ''));
+    expect(decoded.startsWith('GRID6||')).toBe(true);
+    expect(decoded.split('||')).toHaveLength(7);
+    expect(buildVlcCloseAllUrl('vlc')).toBe('vlc:CLOSE_ALL');
   });
 });
 

@@ -1,0 +1,7 @@
+Windows Registry Editor Version 5.00
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome]
+"AutoLaunchProtocolsFromOrigins"="[{\"allowed_origins\":[\"http://192.168.1.100\",\"http://localhost:5173\",\"http://127.0.0.1:5173\"],\"protocol\":\"vlc\"}]"
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Edge]
+"AutoLaunchProtocolsFromOrigins"="[{\"allowed_origins\":[\"http://192.168.1.100\",\"http://localhost:5173\",\"http://127.0.0.1:5173\"],\"protocol\":\"vlc\"}]"

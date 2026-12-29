@@ -76,6 +76,50 @@ export function buildVlcLaunchUrl(
   return `${cleanProtocol}:${encodeURIComponent(rawArg)}`;
 }
 
+export interface VlcGridEntry {
+  filePath: string;
+  startTimeSeconds?: number;
+}
+
+export function buildVlcSameMovieGridEntries(
+  filePath: string,
+  durationSeconds?: number | null,
+  count = 6,
+): VlcGridEntry[] {
+  const safeCount = Math.max(1, count);
+  const segments = safeCount + 1; // 7 segments for 6 windows: play segments 2..7 (1/7 .. 6/7)
+  const validDuration =
+    durationSeconds != null && Number.isFinite(durationSeconds) && durationSeconds >= 60
+      ? durationSeconds
+      : 0;
+  return Array.from({ length: safeCount }, (_, idx) => {
+    const startTimeSeconds =
+      validDuration > 0 ? Math.floor((validDuration * (idx + 1)) / segments) : 0;
+    return startTimeSeconds > 0 ? { filePath, startTimeSeconds } : { filePath };
+  });
+}
+
+export function buildVlcGridLaunchUrl(
+  entries: readonly VlcGridEntry[],
+  protocol: string = DEFAULT_VIDEO_PROTOCOL,
+): string {
+  const cleanProtocol = protocol.replace(/:+$/, '').trim() || 'vlc';
+  const serialized = entries
+    .filter((entry) => entry.filePath.trim().length > 0)
+    .map((entry) =>
+      entry.startTimeSeconds != null && entry.startTimeSeconds > 0
+        ? `${entry.filePath} --start-time=${Math.floor(entry.startTimeSeconds)}`
+        : entry.filePath,
+    )
+    .join('||');
+  return `${cleanProtocol}:${encodeURIComponent(`GRID6||${serialized}`)}`;
+}
+
+export function buildVlcCloseAllUrl(protocol: string = DEFAULT_VIDEO_PROTOCOL): string {
+  const cleanProtocol = protocol.replace(/:+$/, '').trim() || 'vlc';
+  return `${cleanProtocol}:CLOSE_ALL`;
+}
+
 export function isAppleMobileDevice(
   nav: Pick<Navigator, 'userAgent' | 'platform' | 'maxTouchPoints'> | undefined = typeof navigator !==
   'undefined'

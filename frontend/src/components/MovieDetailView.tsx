@@ -8,6 +8,7 @@ import {
   ExternalLink,
   FastForward,
   ImageOff,
+  LayoutGrid,
   Loader2,
   Pencil,
   Play,
@@ -15,6 +16,7 @@ import {
   Star,
   Volume2,
   X,
+  XCircle,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { movieApi } from '../api/movieApi';
@@ -24,6 +26,9 @@ import {
   buildMovieHlsUrl,
   buildMovieStreamUrl,
   buildThumbnailUrl,
+  buildVlcCloseAllUrl,
+  buildVlcGridLaunchUrl,
+  buildVlcSameMovieGridEntries,
   canUseVlcPlayback,
   formatDuration,
   isBrowserStreamablePath,
@@ -133,6 +138,21 @@ export function MovieDetailView({
   const handleVlcLinkClick = () => {
     const shouldIncrement = consumeOnceInView();
     void onPlayVlc(movie, shouldIncrement);
+  };
+
+  const handleVlcGrid6Click = () => {
+    if (!movie.path) {
+      return;
+    }
+    const entries = buildVlcSameMovieGridEntries(movie.path, movie.duration);
+    window.location.href = buildVlcGridLaunchUrl(entries);
+    if (consumeOnceInView()) {
+      void onRecordStreamAccess(movie);
+    }
+  };
+
+  const handleVlcCloseAllClick = () => {
+    window.location.href = buildVlcCloseAllUrl();
   };
 
   const startHlsAt = (mode: 'hls-audio' | 'hls-full', targetSeconds: number) => {
@@ -288,6 +308,48 @@ export function MovieDetailView({
               <Play className="h-3.5 w-3.5 fill-current" />
               PLAY VIDEO
             </button>
+
+            {showVlc && (
+              <>
+                <button
+                  type="button"
+                  disabled={isBusy || !movie.path}
+                  onClick={handleVlcLinkClick}
+                  title={
+                    movie.path
+                      ? 'ローカルの VLC で再生（初回のみアクセス回数 +1）'
+                      : '動画パス未設定'
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-md border border-indigo-300 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 shadow-xs transition hover:bg-indigo-100 disabled:opacity-50"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  VLC
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy || !movie.path}
+                  onClick={handleVlcGrid6Click}
+                  title={
+                    movie.path
+                      ? 'この動画を 7 分割した 2〜7 番目から VLC 6 画面（3×2並列・左上のみ音声ON）で同時再生'
+                      : '動画パス未設定'
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                  6画面 VLC
+                </button>
+                <button
+                  type="button"
+                  onClick={handleVlcCloseAllClick}
+                  title="起動中の VLC ウィンドウをすべて一括終了"
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+                >
+                  <XCircle className="h-3.5 w-3.5" />
+                  VLC 全終了
+                </button>
+              </>
+            )}
 
             <button
               type="button"
