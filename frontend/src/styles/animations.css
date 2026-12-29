@@ -50,7 +50,7 @@
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: none;
   }
 }
 
@@ -61,7 +61,7 @@
   }
   100% {
     opacity: 1;
-    transform: scale(1);
+    transform: none;
   }
 }
 
@@ -424,16 +424,16 @@ html[data-anim='rich'] .anim-play-btn:active:not(:disabled) {
  * Feature 5: Smooth View / Tab / Modal / Toast Transitions
  * ---------------------------------------------------------------------------- */
 html[data-anim='subtle'] .anim-view-enter {
-  animation: animViewEnter 220ms ease-out both;
+  animation: animViewEnter 220ms ease-out backwards;
 }
 
 html[data-anim='rich'] .anim-view-enter {
-  animation: animViewEnter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: animViewEnter 340ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 html[data-theme='retro90s'][data-anim='subtle'] .anim-view-enter,
 html[data-theme='retro90s'][data-anim='rich'] .anim-view-enter {
-  animation: animRetroPop 160ms steps(3) both;
+  animation: animRetroPop 160ms steps(3) backwards;
 }
 
 html[data-anim='subtle'] .anim-modal-backdrop,
