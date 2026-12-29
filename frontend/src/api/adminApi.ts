@@ -10,6 +10,7 @@ import type {
   PictureRegisterJobRequest,
   ThumbnailDeleteOrphansResponse,
   ThumbnailDiff,
+  ThumbnailFailure,
   ThumbnailGenerateJobRequest,
 } from '../types/admin';
 import type { ProblemDetail, SearchPreset } from '../types/movie';
@@ -54,6 +55,10 @@ async function requestJson<T>(
         `管理 API の実行に失敗しました (HTTP ${response.status})。`,
       );
     }
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
   }
 
   return (await response.json()) as T;
@@ -204,6 +209,30 @@ export const adminApi = {
     return requestJson<DuplicateTrashResponse>(
       '/api/v1/admin/duplicates/trash',
       { method: 'POST', body: JSON.stringify(payload) },
+      baseUrl,
+    );
+  },
+
+  listThumbnailFailures(baseUrl?: string): Promise<ThumbnailFailure[]> {
+    return requestJson<ThumbnailFailure[]>(
+      '/api/v1/admin/thumbnails/failures',
+      { method: 'GET' },
+      baseUrl,
+    );
+  },
+
+  removeThumbnailFailure(uid: string, baseUrl?: string): Promise<void> {
+    return requestJson<void>(
+      `/api/v1/admin/thumbnails/failures/${encodeURIComponent(uid)}`,
+      { method: 'DELETE' },
+      baseUrl,
+    );
+  },
+
+  clearAllThumbnailFailures(baseUrl?: string): Promise<{ clearedCount: number }> {
+    return requestJson<{ clearedCount: number }>(
+      '/api/v1/admin/thumbnails/failures',
+      { method: 'DELETE' },
       baseUrl,
     );
   },

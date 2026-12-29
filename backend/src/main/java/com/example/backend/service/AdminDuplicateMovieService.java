@@ -68,6 +68,7 @@ public class AdminDuplicateMovieService {
     private final MovieInfoRepository movieInfoRepository;
     private final MovieStatsRepository movieStatsRepository;
     private final MovieStreamService movieStreamService;
+    private final ThumbnailFailureService thumbnailFailureService;
     private final MediaProperties mediaProperties;
     private final Clock clock;
     private final ConcurrentHashMap<String, CachedDHash> dHashCache = new ConcurrentHashMap<>();
@@ -79,12 +80,14 @@ public class AdminDuplicateMovieService {
             MovieInfoRepository movieInfoRepository,
             MovieStatsRepository movieStatsRepository,
             MovieStreamService movieStreamService,
+            ThumbnailFailureService thumbnailFailureService,
             MediaProperties mediaProperties,
             Clock clock) {
         this.adminJobService = adminJobService;
         this.movieInfoRepository = movieInfoRepository;
         this.movieStatsRepository = movieStatsRepository;
         this.movieStreamService = movieStreamService;
+        this.thumbnailFailureService = thumbnailFailureService;
         this.mediaProperties = mediaProperties;
         this.clock = clock;
     }
@@ -171,9 +174,10 @@ public class AdminDuplicateMovieService {
         }
         movieInfoRepository.delete(target);
 
-        // 4. Delete thumbnail file best-effort
+        // 4. Delete thumbnail file best-effort & remove any failure record
         boolean thumbDeleted = deleteThumbnailQuietly(target.getUid());
         dHashCache.remove(target.getUid());
+        thumbnailFailureService.removeFailure(target.getUid());
 
         // 5. Update cached duplicate scan result immediately
         updateLatestResultAfterTrash(targetId, mergeIntoId, mergedKeepStats);

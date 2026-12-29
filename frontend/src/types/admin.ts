@@ -160,3 +160,19 @@ export interface DuplicateTrashResponse {
   statsMerged: boolean;
   mergedIntoMovieId: number | null;
 }
+
+export interface ThumbnailFailure {
+  movieId: number;
+  uid: string;
+  title: string;
+  path: string | null;
+  extension: string;
+  duration: number | null;
+  createdate: string | null;
+  accessCount: number;
+  favoriteLevel: number;
+  fileSizeBytes: number | null;
+  reason: string;
+  failCount: number;
+  failedAt: string | null;
+}

@@ -51,6 +51,7 @@ class AdminMovieMediaServiceTest {
             Clock.fixed(Instant.parse("2026-12-29T05:00:00Z"), ZoneOffset.UTC);
 
     @Mock private MovieInfoRepository movieInfoRepository;
+    @Mock private ThumbnailFailureService thumbnailFailureService;
     @Mock private TransactionTemplate transactionTemplate;
     @Mock private TransactionStatus transactionStatus;
 
@@ -61,6 +62,7 @@ class AdminMovieMediaServiceTest {
     @BeforeEach
     void setUp() {
         adminJobService = new AdminJobService(FIXED_CLOCK);
+        lenient().when(thumbnailFailureService.findAllFailedUids()).thenReturn(Set.of());
         lenient()
                 .doAnswer(
                         inv -> {
@@ -323,6 +325,29 @@ class AdminMovieMediaServiceTest {
                                 .jobId());
         assertThat(thumbDayDone.status()).isEqualTo("COMPLETED");
         assertThat(thumbDayDone.summary()).containsEntry("failedThumbnails", 1);
+        verify(thumbnailFailureService).recordFailure(any(), any());
+
+        // Excluded failed UIDs are automatically skipped in missing mode
+        MovieInfo failedPrev =
+                new MovieInfo(
+                        "u-failed-prev",
+                        "FailedPrev",
+                        "\\\\192.168.1.50\\Vol2\\Normal\\recent.mp4",
+                        LocalDate.now(),
+                        0,
+                        0,
+                        0);
+        when(thumbnailFailureService.findAllFailedUids()).thenReturn(Set.of("u-failed-prev"));
+        when(movieInfoRepository.findAll()).thenReturn(List.of(failedPrev));
+        AdminJobResponse skippedFailedDone =
+                waitUntilFinished(
+                        service.startThumbnailGenerateJob(
+                                        new ThumbnailGenerateJobRequest(
+                                                "missing", null, null, null, false))
+                                .jobId());
+        assertThat(skippedFailedDone.status()).isEqualTo("COMPLETED");
+        assertThat(skippedFailedDone.summary()).containsEntry("targetThumbnails", 0);
+        when(thumbnailFailureService.findAllFailedUids()).thenReturn(Set.of());
 
         // Missing mode with empty path & missing file skips cleanly
         MovieInfo badPath = new MovieInfo("u-bad", "Bad", "", LocalDate.now(), 0, 0, 0);
@@ -387,6 +412,7 @@ class AdminMovieMediaServiceTest {
                 adminJobService,
                 movieInfoRepository,
                 streamService,
+                thumbnailFailureService,
                 props,
                 transactionTemplate,
                 FIXED_CLOCK);

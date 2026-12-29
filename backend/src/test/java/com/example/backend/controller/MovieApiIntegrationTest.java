@@ -17,6 +17,7 @@ import com.example.backend.repository.MovieInfoRepository;
 import com.example.backend.repository.MovieStatsRepository;
 import com.example.backend.repository.PictureInfoRepository;
 import com.example.backend.repository.PictureStatsRepository;
+import com.example.backend.service.ThumbnailFailureService;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -79,6 +80,8 @@ class MovieApiIntegrationTest {
     @Autowired private PictureInfoRepository pictureInfoRepository;
 
     @Autowired private PictureStatsRepository pictureStatsRepository;
+
+    @Autowired private ThumbnailFailureService thumbnailFailureService;
 
     @Autowired private JsonMapper jsonMapper;
 
@@ -683,6 +686,29 @@ class MovieApiIntegrationTest {
                     .andExpect(jsonPath("$.keywords").value("fav"));
 
             mockMvc.perform(get("/api/v1/movies/{id}", delId)).andExpect(status().isNotFound());
+
+            // Thumbnail failure tracking: record, list, remove single, clear all
+            thumbnailFailureService.recordFailure("dup-keep-uid", "フレーム抽出に失敗しました");
+            thumbnailFailureService.recordFailure("dup-keep-uid", "再失敗テスト");
+
+            mockMvc.perform(get("/api/v1/admin/thumbnails/failures"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].uid").value("dup-keep-uid"))
+                    .andExpect(jsonPath("$[0].failCount").value(2))
+                    .andExpect(jsonPath("$[0].reason").value("再失敗テスト"));
+
+            mockMvc.perform(delete("/api/v1/admin/thumbnails/failures/{uid}", "dup-keep-uid"))
+                    .andExpect(status().isNoContent());
+
+            mockMvc.perform(get("/api/v1/admin/thumbnails/failures"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(0));
+
+            thumbnailFailureService.recordFailure("dup-keep-uid", "クリアテスト");
+            mockMvc.perform(delete("/api/v1/admin/thumbnails/failures"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.clearedCount").value(1));
         } finally {
             Files.deleteIfExists(photoFile);
             Files.deleteIfExists(albumDir);

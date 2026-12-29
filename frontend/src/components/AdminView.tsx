@@ -26,6 +26,7 @@ import { adminApi } from '../api/adminApi';
 import { ApiError } from '../api/movieApi';
 import { DuplicateMovieChecker } from './DuplicateMovieChecker';
 import { SearchPresetEditor } from './SearchPresetEditor';
+import { ThumbnailFailurePanel } from './ThumbnailFailurePanel';
 import type { SearchPreset } from '../types/movie';
 import type {
   AdminJob,
@@ -134,6 +135,7 @@ export function AdminView({
   const [cleanupExecuting, setCleanupExecuting] = useState(false);
   const [cleanupClearedAfterDelete, setCleanupClearedAfterDelete] = useState(false);
   const [duplicateRefreshSignal, setDuplicateRefreshSignal] = useState(0);
+  const [failureRefreshSignal, setFailureRefreshSignal] = useState(0);
 
   const loadStatusAndJobs = useCallback(async () => {
     setStatusLoading(true);
@@ -188,6 +190,12 @@ export function AdminView({
                 }
                 if (job.type === 'movies-duplicate-scan') {
                   setDuplicateRefreshSignal((prev) => prev + 1);
+                }
+                if (
+                  job.type === 'thumbnails-generate' ||
+                  job.type === 'movies-register-and-thumbnails'
+                ) {
+                  setFailureRefreshSignal((prev) => prev + 1);
                 }
                 if (
                   job.type === 'movies-register' ||
@@ -1119,7 +1127,8 @@ export function AdminView({
 
       {/* Tab 3: Integrity & Cleanup */}
       {activeTab === 'maintenance' && (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {/* Thumbnail Diff (DiffReport) */}
           <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
             <div className="flex items-center justify-between gap-2">
@@ -1365,6 +1374,22 @@ export function AdminView({
               </div>
             )}
           </div>
+          </div>
+
+          <ThumbnailFailurePanel
+            hasRunningJob={hasRunningJob}
+            refreshSignal={failureRefreshSignal}
+            onNotify={onNotify}
+            onMovieDeleted={() => {
+              onRefreshMovies();
+              void adminApi
+                .getStatus()
+                .then((s) => setStatus(s))
+                .catch(() => {
+                  // ignore transient status refresh error
+                });
+            }}
+          />
         </div>
       )}
 

@@ -52,6 +52,9 @@
 | `POST` | `/api/v1/admin/jobs/movies-duplicate-scan` | 重複動画スキャンジョブ開始（`duration-thumbnail` / `thumbnail-all` / `code-title` / `duration-only`） | `202 Accepted` |
 | `GET` | `/api/v1/admin/duplicates/latest` | 直近の重複動画スキャン結果（グループ一覧）取得 | `200 OK` |
 | `POST` | `/api/v1/admin/duplicates/trash` | 重複動画をボリューム内 `_TRASH` へ退避＋DB・サムネイル削除（残す動画への統計引き継ぎ対応） | `200 OK` |
+| `GET` | `/api/v1/admin/thumbnails/failures` | サムネイル生成失敗・自動除外動画一覧取得（`thumbnail_failure` JOIN `movieinfo`） | `200 OK` |
+| `DELETE` | `/api/v1/admin/thumbnails/failures/{uid}` | 指定 UID をサムネイル失敗・自動除外リストから解除（再生成対象に戻す） | `204 No Content` |
+| `DELETE` | `/api/v1/admin/thumbnails/failures` | サムネイル失敗・自動除外リストを全件クリア | `200 OK` |
 | `GET` | `/actuator/health` | ヘルスチェック | `200 OK` |
 
 ---

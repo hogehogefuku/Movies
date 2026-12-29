@@ -50,6 +50,7 @@ class AdminDuplicateMovieServiceTest {
 
     @Mock private MovieInfoRepository movieInfoRepository;
     @Mock private MovieStatsRepository movieStatsRepository;
+    @Mock private ThumbnailFailureService thumbnailFailureService;
 
     @TempDir Path tempDir;
 
@@ -311,6 +312,7 @@ class AdminDuplicateMovieServiceTest {
                 movieInfoRepository,
                 movieStatsRepository,
                 streamService,
+                thumbnailFailureService,
                 props,
                 FIXED_CLOCK);
     }

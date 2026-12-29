@@ -13,17 +13,21 @@ import com.example.backend.dto.SearchPresetItem;
 import com.example.backend.dto.SearchPresetUpdateRequest;
 import com.example.backend.dto.ThumbnailDeleteOrphansResponse;
 import com.example.backend.dto.ThumbnailDiffResponse;
+import com.example.backend.dto.ThumbnailFailureResponse;
 import com.example.backend.dto.ThumbnailGenerateJobRequest;
 import com.example.backend.service.AdminDuplicateMovieService;
 import com.example.backend.service.AdminJobService;
 import com.example.backend.service.AdminMaintenanceService;
 import com.example.backend.service.AdminMovieMediaService;
 import com.example.backend.service.SearchPresetService;
+import com.example.backend.service.ThumbnailFailureService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -43,18 +47,21 @@ public class AdminController {
     private final AdminMovieMediaService adminMovieMediaService;
     private final AdminDuplicateMovieService adminDuplicateMovieService;
     private final SearchPresetService searchPresetService;
+    private final ThumbnailFailureService thumbnailFailureService;
 
     public AdminController(
             AdminJobService adminJobService,
             AdminMaintenanceService adminMaintenanceService,
             AdminMovieMediaService adminMovieMediaService,
             AdminDuplicateMovieService adminDuplicateMovieService,
-            SearchPresetService searchPresetService) {
+            SearchPresetService searchPresetService,
+            ThumbnailFailureService thumbnailFailureService) {
         this.adminJobService = adminJobService;
         this.adminMaintenanceService = adminMaintenanceService;
         this.adminMovieMediaService = adminMovieMediaService;
         this.adminDuplicateMovieService = adminDuplicateMovieService;
         this.searchPresetService = searchPresetService;
+        this.thumbnailFailureService = thumbnailFailureService;
     }
 
     @GetMapping("/status")
@@ -160,5 +167,21 @@ public class AdminController {
     public DuplicateTrashResponse trashDuplicateMovie(
             @Valid @RequestBody DuplicateTrashRequest request) {
         return adminDuplicateMovieService.trashDuplicateMovie(request);
+    }
+
+    @GetMapping("/thumbnails/failures")
+    public List<ThumbnailFailureResponse> listThumbnailFailures() {
+        return thumbnailFailureService.listFailures();
+    }
+
+    @DeleteMapping("/thumbnails/failures/{uid}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeThumbnailFailure(@PathVariable @NotBlank String uid) {
+        thumbnailFailureService.removeFailure(uid);
+    }
+
+    @DeleteMapping("/thumbnails/failures")
+    public Map<String, Integer> clearAllThumbnailFailures() {
+        return Map.of("clearedCount", thumbnailFailureService.clearAllFailures());
     }
 }

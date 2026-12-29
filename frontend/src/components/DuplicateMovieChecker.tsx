@@ -6,6 +6,7 @@ import {
   FolderOpen,
   ImageOff,
   Loader2,
+  Play,
   ScanSearch,
   Search,
   Star,
@@ -23,7 +24,7 @@ import type {
   DuplicateScanRequest,
   DuplicateScanResult,
 } from '../types/admin';
-import { buildThumbnailUrl, formatDuration } from '../utils/format';
+import { buildThumbnailUrl, buildVlcLaunchUrl, formatDuration } from '../utils/format';
 
 interface DuplicateMovieCheckerProps {
   isJobLocked: boolean;
@@ -544,6 +545,19 @@ export function DuplicateMovieChecker({
                               <div className="flex flex-wrap gap-1.5">
                                 <button
                                   type="button"
+                                  onClick={() => {
+                                    if (movie.path) {
+                                      window.location.href = buildVlcLaunchUrl(movie.path);
+                                    }
+                                  }}
+                                  title="ローカル VLC で直接再生（確認用・閲覧数加算なし）"
+                                  className="inline-flex items-center justify-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                                >
+                                  <Play className="h-3 w-3" />
+                                  VLC再生
+                                </button>
+                                <button
+                                  type="button"
                                   onClick={() =>
                                     void handleCopy(fileCopyKey, movie.path ?? '', 'ファイルパス')
                                   }
@@ -554,7 +568,7 @@ export function DuplicateMovieChecker({
                                   ) : (
                                     <Copy className="h-3 w-3" />
                                   )}
-                                  パスコピー
+                                  パス
                                 </button>
                                 <button
                                   type="button"
@@ -572,7 +586,7 @@ export function DuplicateMovieChecker({
                                   ) : (
                                     <FolderOpen className="h-3 w-3" />
                                   )}
-                                  フォルダコピー
+                                  フォルダ
                                 </button>
                               </div>
                             </div>

@@ -74,6 +74,7 @@ public class AdminMovieMediaService {
     private final AdminJobService adminJobService;
     private final MovieInfoRepository movieInfoRepository;
     private final MovieStreamService movieStreamService;
+    private final ThumbnailFailureService thumbnailFailureService;
     private final MediaProperties mediaProperties;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
@@ -82,12 +83,14 @@ public class AdminMovieMediaService {
             AdminJobService adminJobService,
             MovieInfoRepository movieInfoRepository,
             MovieStreamService movieStreamService,
+            ThumbnailFailureService thumbnailFailureService,
             MediaProperties mediaProperties,
             TransactionTemplate transactionTemplate,
             Clock clock) {
         this.adminJobService = adminJobService;
         this.movieInfoRepository = movieInfoRepository;
         this.movieStreamService = movieStreamService;
+        this.thumbnailFailureService = thumbnailFailureService;
         this.mediaProperties = mediaProperties;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
@@ -236,9 +239,13 @@ public class AdminMovieMediaService {
         Path thumbsDir = resolveWritableThumbnailsDir();
         ctx.log("サムネイル出力先: " + thumbsDir);
 
+        boolean overwrite = params.overwrite() || "uid".equals(params.mode());
+        Set<String> excludedFailedUids =
+                overwrite ? Set.of() : thumbnailFailureService.findAllFailedUids();
+
         List<ThumbnailTarget> targets;
         if ("missing".equals(params.mode())) {
-            targets = collectMissingThumbnailTargets(thumbsDir, ctx);
+            targets = collectMissingThumbnailTargets(thumbsDir, excludedFailedUids, ctx);
         } else {
             Instant threshold =
                     "days".equals(params.mode())
@@ -250,7 +257,7 @@ public class AdminMovieMediaService {
                             threshold,
                             params.targetDate(),
                             params.uid(),
-                            null,
+                            excludedFailedUids.isEmpty() ? null : excludedFailedUids,
                             ctx);
             targets = new ArrayList<>();
             for (ScannedMovieFile file : scanned) {
@@ -266,7 +273,6 @@ public class AdminMovieMediaService {
             return buildThumbnailSummary(0, 0, 0, 0);
         }
 
-        boolean overwrite = params.overwrite() || "uid".equals(params.mode());
         int created = 0;
         int skipped = 0;
         int failed = 0;
@@ -289,23 +295,29 @@ public class AdminMovieMediaService {
             }
             if (!Files.isRegularFile(target.localFile())) {
                 failed++;
+                thumbnailFailureService.recordFailure(target.uid(), "動画ファイルが見つかりません");
                 ctx.log("[WARN] 動画ファイルが見つかりません: " + target.fileName());
                 ctx.setProcessed(++processed);
                 continue;
             }
 
             try {
-                boolean ok = generateGridThumbnail(target.localFile(), outFile, ctx);
-                if (ok) {
+                String failureReason =
+                        generateGridThumbnailWithReason(target.localFile(), outFile, ctx);
+                if (failureReason == null) {
                     created++;
+                    thumbnailFailureService.removeFailure(target.uid());
                     ctx.log("生成完了: " + target.fileName());
-                } else {
+                } else if (!ctx.isCancelled()) {
                     failed++;
-                    ctx.log("[WARN] フレーム抽出に失敗しました: " + target.fileName());
+                    thumbnailFailureService.recordFailure(target.uid(), failureReason);
+                    ctx.log("[WARN] " + failureReason + "（次回以降自動除外）: " + target.fileName());
                 }
             } catch (Exception ex) {
                 failed++;
-                ctx.log("[ERROR] サムネイル生成エラー: " + target.fileName() + " (" + ex.getMessage() + ")");
+                String errReason = "サムネイル生成エラー: " + ex.getMessage();
+                thumbnailFailureService.recordFailure(target.uid(), errReason);
+                ctx.log("[ERROR] " + errReason + "（次回以降自動除外）: " + target.fileName());
             }
             ctx.setProcessed(++processed);
         }
@@ -314,16 +326,22 @@ public class AdminMovieMediaService {
         return buildThumbnailSummary(targets.size(), created, skipped, failed);
     }
 
-    private List<ThumbnailTarget> collectMissingThumbnailTargets(Path thumbsDir, JobContext ctx) {
+    private List<ThumbnailTarget> collectMissingThumbnailTargets(
+            Path thumbsDir, Set<String> excludedFailedUids, JobContext ctx) {
         List<MovieInfo> movies = movieInfoRepository.findAll();
         List<ThumbnailTarget> targets = new ArrayList<>();
         int unresolved = 0;
+        int skippedFailed = 0;
         for (MovieInfo movie : movies) {
             if (ctx.isCancelled()) {
                 break;
             }
             Path thumbFile = thumbsDir.resolve(movie.getUid() + ".jpg");
             if (Files.exists(thumbFile)) {
+                continue;
+            }
+            if (excludedFailedUids.contains(movie.getUid())) {
+                skippedFailed++;
                 continue;
             }
             if (movie.getPath() == null || movie.getPath().isBlank()) {
@@ -341,6 +359,9 @@ public class AdminMovieMediaService {
                 unresolved++;
             }
         }
+        if (skippedFailed > 0) {
+            ctx.log("過去の生成失敗記録により " + skippedFailed + " 件を自動除外しました（DB 整理タブで確認・退避できます）。");
+        }
         if (unresolved > 0) {
             ctx.log("[WARN] 実ファイルが見つからずスキップした未生成レコード: " + unresolved + " 件");
         }
@@ -349,9 +370,14 @@ public class AdminMovieMediaService {
 
     boolean generateGridThumbnail(Path videoFile, Path outputFile, JobContext ctx)
             throws IOException {
+        return generateGridThumbnailWithReason(videoFile, outputFile, ctx) == null;
+    }
+
+    String generateGridThumbnailWithReason(Path videoFile, Path outputFile, JobContext ctx)
+            throws IOException {
         double durationSec = probeDurationSeconds(videoFile, ctx);
         if (durationSec <= 0.0) {
-            return false;
+            return "再生時間を取得できませんでした (ffprobe)";
         }
 
         List<BufferedImage> frames = new ArrayList<>(TOTAL_GRID_IMAGES);
@@ -361,7 +387,7 @@ public class AdminMovieMediaService {
 
         for (int i = 1; i <= TOTAL_GRID_IMAGES; i++) {
             if (ctx != null && ctx.isCancelled()) {
-                return false;
+                return "キャンセルされました";
             }
             double seekSec = step * i;
             BufferedImage frame = extractFrameAt(videoFile, seekSec, ctx);
@@ -376,13 +402,13 @@ public class AdminMovieMediaService {
                 consecutiveFailures++;
                 frames.add(null);
                 if (cellHeight < 0 && consecutiveFailures >= MAX_CONSECUTIVE_FRAME_FAILURES) {
-                    return false;
+                    return "フレーム抽出に失敗しました (連続失敗・破損または非対応形式)";
                 }
             }
         }
 
         if (cellHeight <= 0) {
-            return false;
+            return "フレーム抽出に失敗しました (有効フレームなし)";
         }
 
         BufferedImage grid =
@@ -417,7 +443,7 @@ public class AdminMovieMediaService {
         }
 
         writeJpegAtomically(grid, outputFile);
-        return true;
+        return null;
     }
 
     BufferedImage extractFrameAt(Path videoFile, double seekSeconds) {
