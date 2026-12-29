@@ -8,7 +8,7 @@ import type {
   ThumbnailDiff,
   ThumbnailGenerateJobRequest,
 } from '../types/admin';
-import type { ProblemDetail } from '../types/movie';
+import type { ProblemDetail, SearchPreset } from '../types/movie';
 import { ApiError } from './movieApi';
 
 const DEFAULT_API_BASE = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080').replace(
@@ -161,6 +161,18 @@ export const adminApi = {
     return requestJson<AdminJob>(
       '/api/v1/admin/jobs/movies-register-and-thumbnails',
       { method: 'POST', body: JSON.stringify(payload) },
+      baseUrl,
+    );
+  },
+
+  getSearchPresets(baseUrl?: string): Promise<SearchPreset[]> {
+    return requestJson<SearchPreset[]>('/api/v1/search-presets', { method: 'GET' }, baseUrl);
+  },
+
+  updateSearchPresets(items: SearchPreset[], baseUrl?: string): Promise<SearchPreset[]> {
+    return requestJson<SearchPreset[]>(
+      '/api/v1/admin/search-presets',
+      { method: 'PUT', body: JSON.stringify({ items }) },
       baseUrl,
     );
   },

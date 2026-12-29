@@ -25,6 +25,7 @@ app:
     pictures-root: "//192.168.1.50/Vol1/Pictures"
     pictures-work-dir: "//192.168.1.50/Vol1/Pictures_WORK"
     thumbnails-dir: "C:/MovieThumbnails"
+    search-presets-path: "data/search-presets.json"
     movie-scan-roots:
       - "//192.168.1.50/Vol1/1"
       - "//192.168.1.50/Vol2"

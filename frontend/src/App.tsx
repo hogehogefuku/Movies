@@ -11,6 +11,7 @@ import {
   Table as TableIcon,
 } from 'lucide-react';
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { adminApi } from './api/adminApi';
 import { ApiError, movieApi } from './api/movieApi';
 import { AdminView } from './components/AdminView';
 import { MovieCards } from './components/MovieCards';
@@ -164,28 +165,40 @@ export default function App() {
     void loadAllMovies(false);
   }, [loadAllMovies]);
 
-  // Load search preset chips from public/search-presets.json
+  // Load search preset chips from backend API (fallback to static public/search-presets.json)
   useEffect(() => {
     let active = true;
-    fetch(`${import.meta.env.BASE_URL}search-presets.json`)
-      .then((res) => (res.ok ? (res.json() as Promise<SearchPreset[]>) : []))
+    const filterValid = (items: unknown): SearchPreset[] =>
+      Array.isArray(items)
+        ? items.filter(
+            (item): item is SearchPreset =>
+              Boolean(item) &&
+              typeof (item as SearchPreset).label === 'string' &&
+              typeof (item as SearchPreset).value === 'string' &&
+              (item as SearchPreset).label.trim().length > 0 &&
+              (item as SearchPreset).value.trim().length > 0,
+          )
+        : [];
+
+    adminApi
+      .getSearchPresets()
       .then((items) => {
-        if (active && Array.isArray(items)) {
-          setSearchPresets(
-            items.filter(
-              (item) =>
-                item &&
-                typeof item.label === 'string' &&
-                typeof item.value === 'string' &&
-                item.label.trim().length > 0 &&
-                item.value.trim().length > 0,
-            ),
-          );
+        if (active) {
+          setSearchPresets(filterValid(items));
         }
       })
-      .catch(() => {
-        // Preset file is optional
-      });
+      .catch(() =>
+        fetch(`${import.meta.env.BASE_URL}search-presets.json`)
+          .then((res) => (res.ok ? (res.json() as Promise<SearchPreset[]>) : []))
+          .then((items) => {
+            if (active) {
+              setSearchPresets(filterValid(items));
+            }
+          })
+          .catch(() => {
+            // Preset file is optional
+          }),
+      );
     return () => {
       active = false;
     };
@@ -502,6 +515,7 @@ export default function App() {
             onBackToVideos={() => navigateSection('videos')}
             onNotify={showToast}
             onRefreshMovies={() => void loadAllMovies(false)}
+            onSearchPresetsUpdated={(next) => setSearchPresets(next)}
           />
         ) : selectedMovie ? (
           <MovieDetailView

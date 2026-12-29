@@ -15,6 +15,7 @@ import {
   Settings,
   Sparkles,
   StopCircle,
+  Tag,
   Terminal,
   Trash2,
   Wrench,
@@ -22,6 +23,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { adminApi } from '../api/adminApi';
 import { ApiError } from '../api/movieApi';
+import { SearchPresetEditor } from './SearchPresetEditor';
+import type { SearchPreset } from '../types/movie';
 import type {
   AdminJob,
   AdminStatus,
@@ -37,9 +40,10 @@ interface AdminViewProps {
   onBackToVideos: () => void;
   onNotify: (type: 'success' | 'error', message: string) => void;
   onRefreshMovies: () => void;
+  onSearchPresetsUpdated: (presets: SearchPreset[]) => void;
 }
 
-type AdminTab = 'movie-ingest' | 'pictures' | 'maintenance';
+type AdminTab = 'movie-ingest' | 'pictures' | 'maintenance' | 'search-presets';
 
 function formatJobTime(iso: string | null): string {
   if (!iso) {
@@ -77,7 +81,12 @@ function getStatusBadge(status: AdminJob['status']): { label: string; className:
   }
 }
 
-export function AdminView({ onBackToVideos, onNotify, onRefreshMovies }: AdminViewProps) {
+export function AdminView({
+  onBackToVideos,
+  onNotify,
+  onRefreshMovies,
+  onSearchPresetsUpdated,
+}: AdminViewProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('movie-ingest');
   const [status, setStatus] = useState<AdminStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
@@ -581,6 +590,18 @@ export function AdminView({ onBackToVideos, onNotify, onRefreshMovies }: AdminVi
         >
           <Wrench className="h-4 w-4" />
           整合性チェック・DB 整理
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('search-presets')}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-4 py-2 text-xs font-semibold transition ${
+            activeTab === 'search-presets'
+              ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs'
+              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          <Tag className="h-4 w-4" />
+          検索 TIPS 編集
         </button>
       </div>
 
@@ -1327,6 +1348,11 @@ export function AdminView({ onBackToVideos, onNotify, onRefreshMovies }: AdminVi
             )}
           </div>
         </div>
+      )}
+
+      {/* Tab 4: Search Presets (検索 TIPS) Editor */}
+      {activeTab === 'search-presets' && (
+        <SearchPresetEditor onNotify={onNotify} onPresetsUpdated={onSearchPresetsUpdated} />
       )}
 
       {/* Live Job Monitor & Recent History */}

@@ -47,6 +47,8 @@
 | `POST` | `/api/v1/admin/jobs/movies-register` | 動画 DB 登録・更新ジョブ開始（`DbRegister` 相当：`days` / `day` / `all` / `uid` / `unregistered`） | `202 Accepted` |
 | `POST` | `/api/v1/admin/jobs/thumbnails-generate` | 3×10 サムネイル自動生成ジョブ開始（`ThumbnailMake` 相当：`missing` / `days` / `day` / `all` / `uid`） | `202 Accepted` |
 | `POST` | `/api/v1/admin/jobs/movies-register-and-thumbnails` | 動画 DB 登録 → 不足サムネイル自動生成ワンクリックジョブ開始 | `202 Accepted` |
+| `GET` | `/api/v1/search-presets` | 動画検索 TIPS（定型検索プリセット）一覧取得 | `200 OK` |
+| `PUT` | `/api/v1/admin/search-presets` | 動画検索 TIPS（定型検索プリセット）一括更新・並び替え保存 | `200 OK` |
 | `GET` | `/actuator/health` | ヘルスチェック | `200 OK` |
 
 ---

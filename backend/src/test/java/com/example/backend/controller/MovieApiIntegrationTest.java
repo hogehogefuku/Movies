@@ -64,6 +64,9 @@ class MovieApiIntegrationTest {
                 () -> mediaTempDir.resolve("Pictures_WORK").toString());
         registry.add(
                 "app.media.thumbnails-dir", () -> mediaTempDir.resolve("Thumbnails").toString());
+        registry.add(
+                "app.media.search-presets-path",
+                () -> mediaTempDir.resolve("search-presets.json").toString());
         registry.add("app.media.movie-scan-roots[0]", () -> "\\\\192.168.1.50\\Vol2");
     }
 
@@ -561,6 +564,26 @@ class MovieApiIntegrationTest {
                                     .content("{\"mode\":\"missing\"}"))
                     .andExpect(status().isAccepted())
                     .andExpect(jsonPath("$.type").value("thumbnails-generate"));
+
+            mockMvc.perform(get("/api/v1/search-presets"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").isNotEmpty());
+
+            mockMvc.perform(
+                            put("/api/v1/admin/search-presets")
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(
+                                            "{\"items\":[{\"label\":\"テスト1\",\"value\":\"A||B\"},"
+                                                    + "{\"label\":\"テスト2\",\"value\":\"C\"}]}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(2))
+                    .andExpect(jsonPath("$[0].label").value("テスト1"))
+                    .andExpect(jsonPath("$[0].value").value("A||B"));
+
+            mockMvc.perform(get("/api/v1/search-presets"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(2))
+                    .andExpect(jsonPath("$[1].label").value("テスト2"));
         } finally {
             Files.deleteIfExists(photoFile);
             Files.deleteIfExists(albumDir);

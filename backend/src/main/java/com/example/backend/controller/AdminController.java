@@ -5,12 +5,15 @@ import com.example.backend.dto.AdminStatusResponse;
 import com.example.backend.dto.MovieCleanupExecuteResponse;
 import com.example.backend.dto.MovieRegisterJobRequest;
 import com.example.backend.dto.PictureRegisterJobRequest;
+import com.example.backend.dto.SearchPresetItem;
+import com.example.backend.dto.SearchPresetUpdateRequest;
 import com.example.backend.dto.ThumbnailDeleteOrphansResponse;
 import com.example.backend.dto.ThumbnailDiffResponse;
 import com.example.backend.dto.ThumbnailGenerateJobRequest;
 import com.example.backend.service.AdminJobService;
 import com.example.backend.service.AdminMaintenanceService;
 import com.example.backend.service.AdminMovieMediaService;
+import com.example.backend.service.SearchPresetService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.util.List;
@@ -19,6 +22,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -32,14 +36,17 @@ public class AdminController {
     private final AdminJobService adminJobService;
     private final AdminMaintenanceService adminMaintenanceService;
     private final AdminMovieMediaService adminMovieMediaService;
+    private final SearchPresetService searchPresetService;
 
     public AdminController(
             AdminJobService adminJobService,
             AdminMaintenanceService adminMaintenanceService,
-            AdminMovieMediaService adminMovieMediaService) {
+            AdminMovieMediaService adminMovieMediaService,
+            SearchPresetService searchPresetService) {
         this.adminJobService = adminJobService;
         this.adminMaintenanceService = adminMaintenanceService;
         this.adminMovieMediaService = adminMovieMediaService;
+        this.searchPresetService = searchPresetService;
     }
 
     @GetMapping("/status")
@@ -121,5 +128,11 @@ public class AdminController {
     public AdminJobResponse startMovieRegisterAndThumbnailsJob(
             @Valid @RequestBody(required = false) MovieRegisterJobRequest request) {
         return adminMovieMediaService.startMovieRegisterAndThumbnailsJob(request);
+    }
+
+    @PutMapping("/search-presets")
+    public List<SearchPresetItem> updateSearchPresets(
+            @Valid @RequestBody SearchPresetUpdateRequest request) {
+        return searchPresetService.savePresets(request.items());
     }
 }

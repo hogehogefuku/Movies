@@ -27,6 +27,8 @@ RUN apt-get update \
 
 WORKDIR /app
 
+RUN mkdir -p /app/data && chown -R appuser:appuser /app/data
+
 COPY --from=builder --chown=appuser:appuser /build/target/backend-api-*.jar /app/app.jar
 
 USER appuser
