@@ -343,6 +343,77 @@ class MovieHlsServiceTest {
                 .isInstanceOf(TranscoderUnavailableException.class);
     }
 
+    @Test
+    void getPlaylistWaitsForTwoEventSegmentsAndEvictsFailedSession() throws Exception {
+        Path wmv = tempDir.resolve("event.wmv");
+        Files.writeString(wmv, "dummy");
+        when(movieInfoRepository.findById(70L))
+                .thenReturn(
+                        Optional.of(
+                                new MovieInfo(
+                                        "u70",
+                                        "EventClip",
+                                        "\\\\192.168.1.50\\Vol2\\event.wmv",
+                                        LocalDate.now(),
+                                        0,
+                                        0,
+                                        120)));
+
+        // 1. Failing ffmpeg exits immediately -> throws 404 and evicts dead session
+        Path failingFfmpeg = tempDir.resolve("fail-ffmpeg.sh");
+        Files.writeString(failingFfmpeg, "#!/bin/sh\nexit 1\n", StandardCharsets.UTF_8);
+        Files.setPosixFilePermissions(
+                failingFfmpeg,
+                Set.of(
+                        PosixFilePermission.OWNER_READ,
+                        PosixFilePermission.OWNER_WRITE,
+                        PosixFilePermission.OWNER_EXECUTE));
+        MediaProperties failProps = defaultProps(failingFfmpeg.toString(), null);
+        MovieHlsService failSvc =
+                new MovieHlsService(
+                        movieInfoRepository,
+                        new MovieStreamService(movieInfoRepository, failProps),
+                        failProps,
+                        FIXED_CLOCK);
+        assertThatThrownBy(() -> failSvc.getPlaylist(70L, "full", 10L))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        // 2. EVENT playlist with 2 segments (no ENDLIST) returns cleanly
+        Path twoSegFfmpeg = tempDir.resolve("two-seg-ffmpeg.sh");
+        Files.writeString(
+                twoSegFfmpeg,
+                "#!/bin/sh\n"
+                        + "for last; do :; done\n"
+                        + "printf '#EXTM3U\\n"
+                        + "#EXTINF:4.0,\\n"
+                        + "seg_00000.ts\\n"
+                        + "' > \"$last\"\n"
+                        + "sleep 0.2\n"
+                        + "printf '#EXTM3U\\n"
+                        + "#EXTINF:4.0,\\n"
+                        + "seg_00000.ts\\n"
+                        + "#EXTINF:4.0,\\n"
+                        + "seg_00001.ts\\n"
+                        + "' > \"$last\"\n",
+                StandardCharsets.UTF_8);
+        Files.setPosixFilePermissions(
+                twoSegFfmpeg,
+                Set.of(
+                        PosixFilePermission.OWNER_READ,
+                        PosixFilePermission.OWNER_WRITE,
+                        PosixFilePermission.OWNER_EXECUTE));
+        MediaProperties okProps = defaultProps(twoSegFfmpeg.toString(), null);
+        MovieHlsService okSvc =
+                new MovieHlsService(
+                        movieInfoRepository,
+                        new MovieStreamService(movieInfoRepository, okProps),
+                        okProps,
+                        FIXED_CLOCK);
+        String playlist = okSvc.getPlaylist(70L, "full", 10L);
+        assertThat(playlist).contains("seg_00000.ts", "seg_00001.ts");
+        okSvc.shutdownAllSessions();
+    }
+
     private MediaProperties defaultProps(String ffmpegPath, String ffprobePath) {
         return new MediaProperties(
                 List.of(

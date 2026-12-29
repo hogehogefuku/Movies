@@ -130,9 +130,12 @@ export function MovieDetailView({
       totalDurationSec > 0
         ? Math.max(0, Math.min(totalDurationSec - 1, Math.floor(targetSeconds)))
         : Math.max(0, Math.floor(targetSeconds));
+    setDraggingSeekSec(null);
+    if (streamMode === mode && hlsStartSec === clamped) {
+      return;
+    }
     setHlsStartSec(clamped);
     setHlsElapsedSec(0);
-    setDraggingSeekSec(null);
     setHlsLoading(true);
     setStreamMode(mode);
   };
@@ -568,8 +571,7 @@ export function MovieDetailView({
                         step={5}
                         value={Math.min(currentHlsSec, Math.max(1, totalDurationSec - 1))}
                         onChange={(e) => setDraggingSeekSec(Number(e.target.value))}
-                        onMouseUp={(e) => startHlsAt(streamMode, Number(e.currentTarget.value))}
-                        onTouchEnd={(e) => startHlsAt(streamMode, Number(e.currentTarget.value))}
+                        onPointerUp={(e) => startHlsAt(streamMode, Number(e.currentTarget.value))}
                         onKeyUp={(e) => startHlsAt(streamMode, Number(e.currentTarget.value))}
                         aria-label="HLS ジャンプシークバー"
                         className="h-1.5 w-full cursor-pointer accent-indigo-500"

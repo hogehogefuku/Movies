@@ -31,6 +31,8 @@ export function HlsVideoPlayer({
 
     let hls: Hls | null = null;
     let recoveredMediaError = false;
+    let nativeRetried = false;
+    let retryTimer: number | null = null;
 
     const handleNativeLoadedMetadata = () => {
       onReadyRef.current?.();
@@ -40,6 +42,15 @@ export function HlsVideoPlayer({
     };
 
     const handleNativeError = () => {
+      if (!nativeRetried) {
+        nativeRetried = true;
+        retryTimer = window.setTimeout(() => {
+          const sep = src.includes('?') ? '&' : '?';
+          video.src = `${src}${sep}_r=1`;
+          video.load();
+        }, 900);
+        return;
+      }
       onErrorRef.current?.();
     };
 
@@ -86,6 +97,9 @@ export function HlsVideoPlayer({
     }
 
     return () => {
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+      }
       video.removeEventListener('loadedmetadata', handleNativeLoadedMetadata);
       video.removeEventListener('error', handleNativeError);
       if (hls) {

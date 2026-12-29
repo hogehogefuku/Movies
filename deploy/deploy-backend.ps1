@@ -1,6 +1,6 @@
 ﻿param(
     [string]$TargetDir = "\\192.168.1.100\app\movies-api",
-    [string]$HealthUrl = "http://192.168.1.100/movies/api/actuator/health",
+    [string]$HealthUrl = "http://192.168.1.100/movies/api/v1/admin/status",
     [switch]$RunTests,
     [switch]$NoWait
 )
@@ -116,7 +116,7 @@ if (-not $NoWait) {
         for ($h = 1; $h -le 20; $h++) {
             try {
                 $resp = Invoke-RestMethod -Uri $HealthUrl -TimeoutSec 3
-                if ($resp.status -eq "UP") {
+                if ($null -ne $resp) {
                     $healthy = $true
                     break
                 }

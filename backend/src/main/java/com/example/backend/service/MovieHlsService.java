@@ -48,6 +48,7 @@ public class MovieHlsService {
     private static final long PLAYLIST_WAIT_TIMEOUT_MS = 15_000L;
     private static final long PLAYLIST_POLL_INTERVAL_MS = 150L;
     private static final long FFPROBE_TIMEOUT_SECONDS = 5L;
+    private static final int MIN_INITIAL_SEGMENTS = 2;
 
     private final MovieInfoRepository movieInfoRepository;
     private final MovieStreamService movieStreamService;
@@ -152,7 +153,14 @@ public class MovieHlsService {
         HlsSessionKey key = new HlsSessionKey(id, mode, safeStart);
         HlsSession session = getOrStartSession(key, localPath);
         session.touch(clock.instant());
-        return waitForPlaylistReady(session);
+        try {
+            return waitForPlaylistReady(session);
+        } catch (ResourceNotFoundException ex) {
+            if (sessions.remove(key, session)) {
+                destroySession(session);
+            }
+            throw ex;
+        }
     }
 
     public Resource getSegment(Long id, String modeParam, long startSeconds, String segmentName) {
@@ -226,12 +234,18 @@ public class MovieHlsService {
     private String waitForPlaylistReady(HlsSession session) {
         Path playlistPath = session.directory().resolve("index.m3u8");
         long deadline = System.currentTimeMillis() + PLAYLIST_WAIT_TIMEOUT_MS;
+        String latestValidContent = null;
         while (System.currentTimeMillis() < deadline) {
             if (Files.isRegularFile(playlistPath)) {
                 try {
                     String content = Files.readString(playlistPath, StandardCharsets.UTF_8);
-                    if (content.contains("#EXTINF:")) {
+                    int segCount = countSegments(content);
+                    if (segCount >= MIN_INITIAL_SEGMENTS
+                            || (segCount >= 1 && content.contains("#EXT-X-ENDLIST"))) {
                         return content;
+                    }
+                    if (segCount >= 1) {
+                        latestValidContent = content;
                     }
                 } catch (IOException ex) {
                     LOG.debug("Retrying playlist read: {}", ex.getMessage());
@@ -250,14 +264,27 @@ public class MovieHlsService {
         if (Files.isRegularFile(playlistPath)) {
             try {
                 String content = Files.readString(playlistPath, StandardCharsets.UTF_8);
-                if (content.contains("#EXTINF:")) {
+                if (countSegments(content) >= 1) {
                     return content;
                 }
             } catch (IOException ex) {
                 LOG.debug("Final playlist read failed: {}", ex.getMessage());
             }
         }
+        if (latestValidContent != null) {
+            return latestValidContent;
+        }
         throw new ResourceNotFoundException("HLS プレイリストの生成に失敗しました。動画ファイルまたは FFmpeg 設定を確認してください。");
+    }
+
+    private int countSegments(String playlist) {
+        int count = 0;
+        int idx = 0;
+        while ((idx = playlist.indexOf("#EXTINF:", idx)) != -1) {
+            count++;
+            idx += "#EXTINF:".length();
+        }
+        return count;
     }
 
     List<String> buildHlsCommand(Path localPath, Path outputDir, HlsMode mode, long startSeconds) {
@@ -292,6 +319,10 @@ public class MovieHlsService {
             command.add(mediaProperties.getFfmpegPreset());
             command.add("-crf");
             command.add(String.valueOf(mediaProperties.getFfmpegCrf()));
+            command.add("-maxrate");
+            command.add("4000k");
+            command.add("-bufsize");
+            command.add("8000k");
             command.add("-pix_fmt");
             command.add("yuv420p");
             command.add("-g");
