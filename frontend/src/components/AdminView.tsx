@@ -10,6 +10,7 @@ import {
   HardDrive,
   Image as ImageIcon,
   Loader2,
+  Palette,
   Play,
   RefreshCw,
   ScanSearch,
@@ -26,8 +27,10 @@ import { adminApi } from '../api/adminApi';
 import { ApiError } from '../api/movieApi';
 import { DuplicateMovieChecker } from './DuplicateMovieChecker';
 import { SearchPresetEditor } from './SearchPresetEditor';
+import { ThemeManagerPanel } from './ThemeManagerPanel';
 import { ThumbnailFailurePanel } from './ThumbnailFailurePanel';
 import type { SearchPreset } from '../types/movie';
+import type { UiThemeId } from '../types/theme';
 import type {
   AdminJob,
   AdminStatus,
@@ -44,9 +47,17 @@ interface AdminViewProps {
   onNotify: (type: 'success' | 'error', message: string) => void;
   onRefreshMovies: () => void;
   onSearchPresetsUpdated: (presets: SearchPreset[]) => void;
+  currentTheme: UiThemeId;
+  onThemeChanged: (theme: UiThemeId) => void;
 }
 
-type AdminTab = 'movie-ingest' | 'pictures' | 'maintenance' | 'duplicates' | 'search-presets';
+type AdminTab =
+  | 'movie-ingest'
+  | 'pictures'
+  | 'maintenance'
+  | 'duplicates'
+  | 'search-presets'
+  | 'appearance';
 
 function formatJobTime(iso: string | null): string {
   if (!iso) {
@@ -89,6 +100,8 @@ export function AdminView({
   onNotify,
   onRefreshMovies,
   onSearchPresetsUpdated,
+  currentTheme,
+  onThemeChanged,
 }: AdminViewProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('movie-ingest');
   const [status, setStatus] = useState<AdminStatus | null>(null);
@@ -628,6 +641,18 @@ export function AdminView({
         >
           <Tag className="h-4 w-4" />
           検索 TIPS 編集
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('appearance')}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-4 py-2 text-xs font-semibold transition ${
+            activeTab === 'appearance'
+              ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs'
+              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          <Palette className="h-4 w-4" />
+          見た目（テーマ）
         </button>
       </div>
 
@@ -1415,6 +1440,16 @@ export function AdminView({
       {/* Tab 5: Search Presets (検索 TIPS) Editor */}
       {activeTab === 'search-presets' && (
         <SearchPresetEditor onNotify={onNotify} onPresetsUpdated={onSearchPresetsUpdated} />
+      )}
+
+      {/* Tab 6: Appearance (UI Theme Switcher) */}
+      {activeTab === 'appearance' && (
+        <ThemeManagerPanel
+          currentTheme={currentTheme}
+          onThemeChanged={onThemeChanged}
+          onNotify={onNotify}
+          onBackToVideos={onBackToVideos}
+        />
       )}
 
       {/* Live Job Monitor & Recent History */}

@@ -4,6 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Movies Manager</title>
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('movies-manager:ui-theme');
+          if (t && /^(classic|cinema|cyber|midnight|cafe|retro90s)$/.test(t)) {
+            document.documentElement.dataset.theme = t;
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body class="bg-slate-50 text-slate-900 antialiased">
     <div id="root"></div>

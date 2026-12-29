@@ -1,0 +1,599 @@
+/* ============================================================================
+ * Movies Manager - Multi-Theme Visual Skins
+ * ----------------------------------------------------------------------------
+ * - data-theme="classic" (or unset): ZERO overrides. Preserves the exact
+ *   original light Tailwind design pixel-for-pixel.
+ * - Dark themes: cinema, cyber, midnight
+ * - Light themes: cafe, retro90s
+ * - Miniature preview cards inside ThemeManagerPanel carry `.theme-preview-box`
+ *   and use inline styles so they always render their own true colors.
+ * ============================================================================ */
+
+/* ----------------------------------------------------------------------------
+ * 1. Shared Dark-Theme Engine (cinema / cyber / midnight)
+ * ---------------------------------------------------------------------------- */
+html[data-theme='cinema'],
+html[data-theme='cyber'],
+html[data-theme='midnight'] {
+  color-scheme: dark;
+}
+
+html[data-theme='cinema'] body,
+html[data-theme='cyber'] body,
+html[data-theme='midnight'] body {
+  background-color: var(--app-page-bg) !important;
+  background-image: var(--app-page-bg-image) !important;
+  background-attachment: fixed;
+  color: var(--app-text) !important;
+}
+
+html[data-theme='cinema'] .min-h-screen.bg-slate-50,
+html[data-theme='cyber'] .min-h-screen.bg-slate-50,
+html[data-theme='midnight'] .min-h-screen.bg-slate-50 {
+  background-color: transparent !important;
+}
+
+/* Header */
+html[data-theme='cinema'] header,
+html[data-theme='cyber'] header,
+html[data-theme='midnight'] header {
+  background-color: var(--app-header-bg) !important;
+  border-color: var(--app-border) !important;
+  box-shadow: var(--app-header-shadow, none);
+}
+
+/* Primary surfaces (cards, modals, forms, panels) */
+html[data-theme='cinema'] :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-white\/70):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-white\/70):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-white\/70):not(.theme-preview-box *) {
+  background-color: var(--app-surface-bg) !important;
+  backdrop-filter: var(--app-surface-blur, none);
+}
+
+/* Subtle nested surfaces */
+html[data-theme='cinema'] :is(.bg-slate-50, .bg-slate-50\/70, .bg-slate-50\/60, .bg-slate-50\/50, .bg-slate-50\/80):not(.min-h-screen):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.bg-slate-50, .bg-slate-50\/70, .bg-slate-50\/60, .bg-slate-50\/50, .bg-slate-50\/80):not(.min-h-screen):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.bg-slate-50, .bg-slate-50\/70, .bg-slate-50\/60, .bg-slate-50\/50, .bg-slate-50\/80):not(.min-h-screen):not(.theme-preview-box *) {
+  background-color: var(--app-surface-subtle) !important;
+}
+
+html[data-theme='cinema'] :is(.bg-slate-100, .bg-slate-100\/80, .bg-slate-200):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.bg-slate-100, .bg-slate-100\/80, .bg-slate-200):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.bg-slate-100, .bg-slate-100\/80, .bg-slate-200):not(.theme-preview-box *) {
+  background-color: var(--app-surface-elevated) !important;
+}
+
+/* Hover states on dark surfaces */
+html[data-theme='cinema'] :is(.hover\:bg-slate-50, .hover\:bg-slate-100, .hover\:bg-indigo-50\/50):hover:not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.hover\:bg-slate-50, .hover\:bg-slate-100, .hover\:bg-indigo-50\/50):hover:not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.hover\:bg-slate-50, .hover\:bg-slate-100, .hover\:bg-indigo-50\/50):hover:not(.theme-preview-box *) {
+  background-color: var(--app-surface-hover) !important;
+}
+
+/* Borders & Dividers */
+html[data-theme='cinema'] :is(.border-slate-100, .border-slate-200, .border-slate-300, .divide-slate-100, .divide-slate-200):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.border-slate-100, .border-slate-200, .border-slate-300, .divide-slate-100, .divide-slate-200):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.border-slate-100, .border-slate-200, .border-slate-300, .divide-slate-100, .divide-slate-200):not(.theme-preview-box *) {
+  border-color: var(--app-border) !important;
+}
+
+html[data-theme='cinema'] :is(.divide-slate-100, .divide-slate-200) > :not(:last-child),
+html[data-theme='cyber'] :is(.divide-slate-100, .divide-slate-200) > :not(:last-child),
+html[data-theme='midnight'] :is(.divide-slate-100, .divide-slate-200) > :not(:last-child) {
+  border-color: var(--app-border) !important;
+}
+
+/* Typography polarity */
+html[data-theme='cinema'] :is(.text-slate-900, .text-slate-800):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.text-slate-900, .text-slate-800):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.text-slate-900, .text-slate-800):not(.theme-preview-box *) {
+  color: var(--app-text) !important;
+}
+
+html[data-theme='cinema'] :is(.text-slate-700, .text-slate-600):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.text-slate-700, .text-slate-600):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.text-slate-700, .text-slate-600):not(.theme-preview-box *) {
+  color: var(--app-text-secondary) !important;
+}
+
+html[data-theme='cinema'] :is(.text-slate-500, .text-slate-400):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.text-slate-500, .text-slate-400):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.text-slate-500, .text-slate-400):not(.theme-preview-box *) {
+  color: var(--app-text-muted) !important;
+}
+
+html[data-theme='cinema'] .hover\:text-slate-900:hover:not(.theme-preview-box *),
+html[data-theme='cyber'] .hover\:text-slate-900:hover:not(.theme-preview-box *),
+html[data-theme='midnight'] .hover\:text-slate-900:hover:not(.theme-preview-box *) {
+  color: var(--app-text) !important;
+}
+
+/* Form controls */
+html[data-theme='cinema'] :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea),
+html[data-theme='cyber'] :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea),
+html[data-theme='midnight'] :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea) {
+  background-color: var(--app-input-bg) !important;
+  border-color: var(--app-border-strong) !important;
+  color: var(--app-text) !important;
+}
+
+html[data-theme='cinema'] option,
+html[data-theme='cyber'] option,
+html[data-theme='midnight'] option {
+  background-color: var(--app-page-bg);
+  color: var(--app-text);
+}
+
+/* Accent palette (replaces indigo with each theme's signature accent) */
+html[data-theme='cinema'] :is(.bg-indigo-600, .bg-indigo-500):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.bg-indigo-600, .bg-indigo-500):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.bg-indigo-600, .bg-indigo-500):not(.theme-preview-box *) {
+  background-color: var(--app-accent) !important;
+  color: var(--app-accent-on, #ffffff) !important;
+}
+
+html[data-theme='cinema'] :is(.hover\:bg-indigo-700, .hover\:bg-indigo-600):hover:not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.hover\:bg-indigo-700, .hover\:bg-indigo-600):hover:not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.hover\:bg-indigo-700, .hover\:bg-indigo-600):hover:not(.theme-preview-box *) {
+  background-color: var(--app-accent-hover) !important;
+}
+
+html[data-theme='cinema'] :is(.text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900):not(.theme-preview-box *) {
+  color: var(--app-accent-text) !important;
+}
+
+html[data-theme='cinema'] :is(.bg-indigo-50, .bg-indigo-50\/40, .bg-indigo-50\/60, .bg-indigo-50\/70, .bg-indigo-100):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.bg-indigo-50, .bg-indigo-50\/40, .bg-indigo-50\/60, .bg-indigo-50\/70, .bg-indigo-100):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.bg-indigo-50, .bg-indigo-50\/40, .bg-indigo-50\/60, .bg-indigo-50\/70, .bg-indigo-100):not(.theme-preview-box *) {
+  background-color: var(--app-accent-soft) !important;
+}
+
+html[data-theme='cinema'] :is(.border-indigo-200, .border-indigo-300, .border-indigo-500, .border-indigo-600):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.border-indigo-200, .border-indigo-300, .border-indigo-500, .border-indigo-600):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.border-indigo-200, .border-indigo-300, .border-indigo-500, .border-indigo-600):not(.theme-preview-box *) {
+  border-color: var(--app-accent-border) !important;
+}
+
+/* Status / semantic soft panels on dark backgrounds */
+html[data-theme='cinema'] :is(.bg-rose-50, .bg-rose-50\/70, .bg-rose-100):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.bg-rose-50, .bg-rose-50\/70, .bg-rose-100):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.bg-rose-50, .bg-rose-50\/70, .bg-rose-100):not(.theme-preview-box *) {
+  background-color: rgba(244, 63, 94, 0.14) !important;
+}
+
+html[data-theme='cinema'] :is(.text-rose-700, .text-rose-800, .text-rose-900):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.text-rose-700, .text-rose-800, .text-rose-900):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.text-rose-700, .text-rose-800, .text-rose-900):not(.theme-preview-box *) {
+  color: #fda4af !important;
+}
+
+html[data-theme='cinema'] :is(.border-rose-200, .border-rose-300):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.border-rose-200, .border-rose-300):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.border-rose-200, .border-rose-300):not(.theme-preview-box *) {
+  border-color: rgba(244, 63, 94, 0.38) !important;
+}
+
+html[data-theme='cinema'] :is(.bg-emerald-50, .bg-emerald-50\/70, .bg-emerald-100):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.bg-emerald-50, .bg-emerald-50\/70, .bg-emerald-100):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.bg-emerald-50, .bg-emerald-50\/70, .bg-emerald-100):not(.theme-preview-box *) {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+
+html[data-theme='cinema'] :is(.text-emerald-700, .text-emerald-800, .text-emerald-900):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.text-emerald-700, .text-emerald-800, .text-emerald-900):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.text-emerald-700, .text-emerald-800, .text-emerald-900):not(.theme-preview-box *) {
+  color: #6ee7b7 !important;
+}
+
+html[data-theme='cinema'] :is(.border-emerald-200, .border-emerald-300):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.border-emerald-200, .border-emerald-300):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.border-emerald-200, .border-emerald-300):not(.theme-preview-box *) {
+  border-color: rgba(16, 185, 129, 0.38) !important;
+}
+
+html[data-theme='cinema'] :is(.bg-amber-50, .bg-amber-50\/70, .bg-amber-100):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.bg-amber-50, .bg-amber-50\/70, .bg-amber-100):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.bg-amber-50, .bg-amber-50\/70, .bg-amber-100):not(.theme-preview-box *) {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+}
+
+html[data-theme='cinema'] :is(.text-amber-700, .text-amber-800, .text-amber-900):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.text-amber-700, .text-amber-800, .text-amber-900):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.text-amber-700, .text-amber-800, .text-amber-900):not(.theme-preview-box *) {
+  color: #fcd34d !important;
+}
+
+html[data-theme='cinema'] :is(.border-amber-200, .border-amber-300):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.border-amber-200, .border-amber-300):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.border-amber-200, .border-amber-300):not(.theme-preview-box *) {
+  border-color: rgba(245, 158, 11, 0.38) !important;
+}
+
+html[data-theme='cinema'] :is(.bg-sky-50, .bg-sky-100, .bg-violet-50, .bg-violet-100):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.bg-sky-50, .bg-sky-100, .bg-violet-50, .bg-violet-100):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.bg-sky-50, .bg-sky-100, .bg-violet-50, .bg-violet-100):not(.theme-preview-box *) {
+  background-color: rgba(56, 189, 248, 0.14) !important;
+}
+
+html[data-theme='cinema'] :is(.text-sky-700, .text-sky-800, .text-violet-700, .text-violet-800):not(.theme-preview-box *),
+html[data-theme='cyber'] :is(.text-sky-700, .text-sky-800, .text-violet-700, .text-violet-800):not(.theme-preview-box *),
+html[data-theme='midnight'] :is(.text-sky-700, .text-sky-800, .text-violet-700, .text-violet-800):not(.theme-preview-box *) {
+  color: #7dd3fc !important;
+}
+
+/* Access Tier Cards (Gold / Silver / Bronze) adapted for dark themes */
+html[data-theme='cinema'] .from-yellow-100,
+html[data-theme='cyber'] .from-yellow-100,
+html[data-theme='midnight'] .from-yellow-100 {
+  background-image: linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(180, 83, 9, 0.18)) !important;
+  border-color: rgba(251, 191, 36, 0.65) !important;
+}
+
+html[data-theme='cinema'] .from-slate-100,
+html[data-theme='cyber'] .from-slate-100,
+html[data-theme='midnight'] .from-slate-100 {
+  background-image: linear-gradient(135deg, rgba(148, 163, 184, 0.24), rgba(71, 85, 105, 0.2)) !important;
+  border-color: rgba(148, 163, 184, 0.55) !important;
+}
+
+html[data-theme='cinema'] .from-\[\#f8e4d4\],
+html[data-theme='cyber'] .from-\[\#f8e4d4\],
+html[data-theme='midnight'] .from-\[\#f8e4d4\] {
+  background-image: linear-gradient(135deg, rgba(234, 88, 12, 0.24), rgba(154, 52, 18, 0.18)) !important;
+  border-color: rgba(251, 146, 60, 0.55) !important;
+}
+
+/* Access Tier Table Rows adapted for dark themes */
+html[data-theme='cinema'] .bg-\[\#fef0a8\]\/80,
+html[data-theme='cyber'] .bg-\[\#fef0a8\]\/80,
+html[data-theme='midnight'] .bg-\[\#fef0a8\]\/80 {
+  background-color: rgba(217, 119, 6, 0.22) !important;
+}
+
+html[data-theme='cinema'] .bg-slate-200\/80,
+html[data-theme='cyber'] .bg-slate-200\/80,
+html[data-theme='midnight'] .bg-slate-200\/80 {
+  background-color: rgba(148, 163, 184, 0.16) !important;
+}
+
+html[data-theme='cinema'] .bg-\[\#f2d4bc\]\/80,
+html[data-theme='cyber'] .bg-\[\#f2d4bc\]\/80,
+html[data-theme='midnight'] .bg-\[\#f2d4bc\]\/80 {
+  background-color: rgba(194, 65, 12, 0.2) !important;
+}
+
+/* Dark slate action buttons remain distinctly accented */
+html[data-theme='cinema'] .bg-slate-800,
+html[data-theme='cyber'] .bg-slate-800,
+html[data-theme='midnight'] .bg-slate-800 {
+  background-color: var(--app-accent) !important;
+  border-color: var(--app-accent) !important;
+  color: var(--app-accent-on, #ffffff) !important;
+}
+
+/* ============================================================================
+ * Theme 1: Cinema Theater (Netflix / Movie Theater Dark)
+ * ============================================================================ */
+html[data-theme='cinema'] {
+  --app-page-bg: #09090b;
+  --app-page-bg-image: radial-gradient(ellipse 80% 45% at 50% -10%, rgba(229, 9, 20, 0.18), transparent 65%);
+  --app-header-bg: rgba(14, 14, 18, 0.92);
+  --app-header-shadow: 0 8px 30px rgba(0, 0, 0, 0.55);
+  --app-surface-bg: #141418;
+  --app-surface-subtle: #1b1b22;
+  --app-surface-elevated: #23232c;
+  --app-surface-hover: #292934;
+  --app-border: #2a2a35;
+  --app-border-strong: #3c3c4a;
+  --app-text: #f4f4f5;
+  --app-text-secondary: #d4d4d8;
+  --app-text-muted: #9898a6;
+  --app-input-bg: #0f0f13;
+  --app-accent: #e50914;
+  --app-accent-hover: #c40812;
+  --app-accent-on: #ffffff;
+  --app-accent-soft: rgba(229, 9, 20, 0.16);
+  --app-accent-text: #ff6b72;
+  --app-accent-border: rgba(229, 9, 20, 0.55);
+}
+
+html[data-theme='cinema'] .group.flex.cursor-pointer.flex-col:hover {
+  border-color: rgba(229, 9, 20, 0.7) !important;
+  box-shadow: 0 12px 28px rgba(229, 9, 20, 0.22), 0 4px 12px rgba(0, 0, 0, 0.65) !important;
+}
+
+/* ============================================================================
+ * Theme 2: Cyber Neon (Futuristic Cyan & Magenta)
+ * ============================================================================ */
+html[data-theme='cyber'] {
+  --app-page-bg: #050816;
+  --app-page-bg-image:
+    radial-gradient(circle at 12% 10%, rgba(6, 182, 212, 0.16), transparent 40%),
+    radial-gradient(circle at 88% 15%, rgba(217, 70, 239, 0.14), transparent 42%),
+    linear-gradient(rgba(34, 211, 238, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.045) 1px, transparent 1px);
+  --app-header-bg: rgba(7, 12, 30, 0.9);
+  --app-header-shadow: 0 0 24px rgba(6, 182, 212, 0.2);
+  --app-surface-bg: rgba(11, 18, 40, 0.92);
+  --app-surface-subtle: rgba(15, 25, 56, 0.9);
+  --app-surface-elevated: rgba(22, 35, 76, 0.92);
+  --app-surface-hover: rgba(34, 211, 238, 0.14);
+  --app-border: rgba(34, 211, 238, 0.28);
+  --app-border-strong: rgba(34, 211, 238, 0.5);
+  --app-text: #ecfeff;
+  --app-text-secondary: #bae6fd;
+  --app-text-muted: #7dd3fc;
+  --app-input-bg: rgba(5, 10, 26, 0.92);
+  --app-accent: #06b6d4;
+  --app-accent-hover: #0891b2;
+  --app-accent-on: #04121d;
+  --app-accent-soft: rgba(6, 182, 212, 0.16);
+  --app-accent-text: #22d3ee;
+  --app-accent-border: rgba(34, 211, 238, 0.65);
+}
+
+html[data-theme='cyber'] body {
+  background-size: auto, auto, 32px 32px, 32px 32px !important;
+}
+
+html[data-theme='cyber'] header h1 {
+  text-shadow: 0 0 12px rgba(34, 211, 238, 0.6);
+  letter-spacing: 0.04em;
+}
+
+html[data-theme='cyber'] .group.flex.cursor-pointer.flex-col {
+  box-shadow: 0 0 14px rgba(6, 182, 212, 0.1);
+}
+
+html[data-theme='cyber'] .group.flex.cursor-pointer.flex-col:hover {
+  border-color: #e879f9 !important;
+  box-shadow: 0 0 22px rgba(232, 121, 249, 0.34), 0 0 10px rgba(34, 211, 238, 0.28) !important;
+}
+
+/* ============================================================================
+ * Theme 3: Midnight Glass (Frosted Glass & Deep Aurora)
+ * ============================================================================ */
+html[data-theme='midnight'] {
+  --app-page-bg: #0b1120;
+  --app-page-bg-image:
+    radial-gradient(circle at 18% 12%, rgba(139, 92, 246, 0.28), transparent 44%),
+    radial-gradient(circle at 82% 20%, rgba(56, 189, 248, 0.2), transparent 44%),
+    radial-gradient(circle at 50% 92%, rgba(99, 102, 241, 0.22), transparent 50%),
+    linear-gradient(155deg, #0b1120 0%, #161538 52%, #0f172a 100%);
+  --app-header-bg: rgba(15, 23, 42, 0.65);
+  --app-header-shadow: 0 8px 32px rgba(2, 6, 23, 0.45);
+  --app-surface-bg: rgba(30, 41, 59, 0.56);
+  --app-surface-blur: blur(14px);
+  --app-surface-subtle: rgba(15, 23, 42, 0.5);
+  --app-surface-elevated: rgba(51, 65, 85, 0.55);
+  --app-surface-hover: rgba(139, 92, 246, 0.18);
+  --app-border: rgba(255, 255, 255, 0.14);
+  --app-border-strong: rgba(255, 255, 255, 0.24);
+  --app-text: #f8fafc;
+  --app-text-secondary: #e2e8f0;
+  --app-text-muted: #94a3b8;
+  --app-input-bg: rgba(15, 23, 42, 0.62);
+  --app-accent: #8b5cf6;
+  --app-accent-hover: #7c3aed;
+  --app-accent-on: #ffffff;
+  --app-accent-soft: rgba(139, 92, 246, 0.2);
+  --app-accent-text: #c4b5fd;
+  --app-accent-border: rgba(167, 139, 250, 0.55);
+}
+
+html[data-theme='midnight'] header {
+  backdrop-filter: blur(18px) saturate(160%) !important;
+}
+
+html[data-theme='midnight'] .group.flex.cursor-pointer.flex-col {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 8px 24px rgba(2, 6, 23, 0.35);
+}
+
+html[data-theme='midnight'] .group.flex.cursor-pointer.flex-col:hover {
+  border-color: rgba(196, 181, 253, 0.6) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 14px 32px rgba(99, 102, 241, 0.28) !important;
+}
+
+/* ============================================================================
+ * Theme 4: Cafe Paper (Warm Editorial Parchment & Espresso)
+ * ============================================================================ */
+html[data-theme='cafe'] {
+  color-scheme: light;
+}
+
+html[data-theme='cafe'] body {
+  background-color: #f4ede1 !important;
+  background-image: radial-gradient(circle at 20% 0%, rgba(217, 119, 6, 0.08), transparent 45%),
+    radial-gradient(circle at 85% 100%, rgba(180, 83, 9, 0.07), transparent 45%) !important;
+  color: #2f241c !important;
+}
+
+html[data-theme='cafe'] .min-h-screen.bg-slate-50 {
+  background-color: transparent !important;
+}
+
+html[data-theme='cafe'] header {
+  background-color: rgba(253, 250, 243, 0.94) !important;
+  border-color: #ddd0bc !important;
+  box-shadow: 0 2px 12px rgba(92, 64, 40, 0.06);
+}
+
+html[data-theme='cafe'] :is(h1, h2, h3):not(.theme-preview-box *) {
+  font-family: 'Yu Mincho', 'Hiragino Mincho ProN', Georgia, serif;
+}
+
+html[data-theme='cafe'] :is(.bg-white, .bg-white\/95, .bg-white\/90):not(.theme-preview-box *) {
+  background-color: #fdfaf3 !important;
+}
+
+html[data-theme='cafe'] :is(.bg-slate-50, .bg-slate-50\/70, .bg-slate-50\/60):not(.min-h-screen):not(.theme-preview-box *) {
+  background-color: #f4ece0 !important;
+}
+
+html[data-theme='cafe'] .bg-slate-100:not(.theme-preview-box *) {
+  background-color: #ebe0cf !important;
+}
+
+html[data-theme='cafe'] :is(.border-slate-100, .border-slate-200, .border-slate-300):not(.theme-preview-box *) {
+  border-color: #d9cbb6 !important;
+}
+
+html[data-theme='cafe'] :is(.text-slate-900, .text-slate-800):not(.theme-preview-box *) {
+  color: #2f241c !important;
+}
+
+html[data-theme='cafe'] :is(.text-slate-700, .text-slate-600):not(.theme-preview-box *) {
+  color: #5c4a3a !important;
+}
+
+html[data-theme='cafe'] :is(.text-slate-500, .text-slate-400):not(.theme-preview-box *) {
+  color: #826d59 !important;
+}
+
+html[data-theme='cafe'] :is(.bg-indigo-600, .bg-indigo-500):not(.theme-preview-box *) {
+  background-color: #b45309 !important;
+  color: #ffffff !important;
+}
+
+html[data-theme='cafe'] :is(.hover\:bg-indigo-700, .hover\:bg-indigo-600):hover:not(.theme-preview-box *) {
+  background-color: #92400e !important;
+}
+
+html[data-theme='cafe'] :is(.text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900):not(.theme-preview-box *) {
+  color: #9a3412 !important;
+}
+
+html[data-theme='cafe'] :is(.bg-indigo-50, .bg-indigo-50\/40, .bg-indigo-100):not(.theme-preview-box *) {
+  background-color: #f7ead8 !important;
+}
+
+html[data-theme='cafe'] :is(.border-indigo-200, .border-indigo-300, .border-indigo-600):not(.theme-preview-box *) {
+  border-color: #d99b66 !important;
+}
+
+html[data-theme='cafe'] .bg-slate-800:not(.theme-preview-box *) {
+  background-color: #4a3525 !important;
+  border-color: #4a3525 !important;
+}
+
+html[data-theme='cafe'] .group.flex.cursor-pointer.flex-col:hover {
+  border-color: #c2783d !important;
+  box-shadow: 0 10px 24px rgba(120, 74, 34, 0.14) !important;
+}
+
+/* ============================================================================
+ * Theme 5: Retro 90s (Classic Windows 95 / Bevel OS Style)
+ * ============================================================================ */
+html[data-theme='retro90s'] {
+  color-scheme: light;
+}
+
+html[data-theme='retro90s'] body {
+  background-color: #008080 !important;
+  background-image: none !important;
+  color: #000000 !important;
+  font-family: 'MS PGothic', 'Meiryo', 'Segoe UI', Tahoma, sans-serif;
+}
+
+html[data-theme='retro90s'] .min-h-screen.bg-slate-50 {
+  background-color: transparent !important;
+}
+
+/* Sharp pixel corners everywhere (except preview swatches) */
+html[data-theme='retro90s'] *:not(.theme-preview-box):not(.theme-preview-box *) {
+  border-radius: 0 !important;
+}
+
+/* Classic Navy-to-Blue Title Bar Header */
+html[data-theme='retro90s'] header {
+  background: linear-gradient(90deg, #000080 0%, #1084d0 100%) !important;
+  border-bottom: 3px solid #c0c0c0 !important;
+  box-shadow: inset 0 -2px 0 #404040 !important;
+}
+
+html[data-theme='retro90s'] header h1,
+html[data-theme='retro90s'] header p {
+  color: #ffffff !important;
+}
+
+/* 3D Raised Silver-Gray Panels & Cards */
+html[data-theme='retro90s'] :is(.bg-white, .bg-white\/95, .bg-white\/90):not(input):not(select):not(textarea):not(.theme-preview-box *) {
+  background-color: #c0c0c0 !important;
+  border-top: 2px solid #ffffff !important;
+  border-left: 2px solid #ffffff !important;
+  border-right: 2px solid #404040 !important;
+  border-bottom: 2px solid #404040 !important;
+  box-shadow: inset -1px -1px 0 #808080, inset 1px 1px 0 #dfdfdf !important;
+}
+
+html[data-theme='retro90s'] :is(.bg-slate-50, .bg-slate-50\/70, .bg-slate-50\/60, .bg-slate-100):not(.min-h-screen):not(input):not(.theme-preview-box *) {
+  background-color: #d4d0c8 !important;
+  border-color: #808080 !important;
+}
+
+html[data-theme='retro90s'] :is(.text-slate-900, .text-slate-800, .text-slate-700, .text-slate-600):not(header h1):not(header p):not(.theme-preview-box *) {
+  color: #000000 !important;
+}
+
+html[data-theme='retro90s'] :is(.text-slate-500, .text-slate-400):not(header p):not(.theme-preview-box *) {
+  color: #333333 !important;
+}
+
+/* Sunken White Input Fields */
+html[data-theme='retro90s'] :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea) {
+  background-color: #ffffff !important;
+  color: #000000 !important;
+  border-top: 2px solid #404040 !important;
+  border-left: 2px solid #404040 !important;
+  border-right: 2px solid #ffffff !important;
+  border-bottom: 2px solid #ffffff !important;
+  box-shadow: inset 1px 1px 0 #808080 !important;
+}
+
+/* Raised 3D Buttons & Classic Navy Active Accent */
+html[data-theme='retro90s'] button:not(.theme-preview-box *):not(.bg-indigo-600):not(.bg-rose-600):not(.bg-slate-800) {
+  border-top-color: #ffffff;
+  border-left-color: #ffffff;
+  border-right-color: #404040;
+  border-bottom-color: #404040;
+}
+
+html[data-theme='retro90s'] :is(.bg-indigo-600, .bg-indigo-500, .bg-slate-800):not(.theme-preview-box *) {
+  background-color: #000080 !important;
+  color: #ffffff !important;
+  border-top: 2px solid #6b8cff !important;
+  border-left: 2px solid #6b8cff !important;
+  border-right: 2px solid #000033 !important;
+  border-bottom: 2px solid #000033 !important;
+}
+
+html[data-theme='retro90s'] :is(.text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900):not(.theme-preview-box *) {
+  color: #000080 !important;
+}
+
+html[data-theme='retro90s'] :is(.bg-indigo-50, .bg-indigo-50\/40, .bg-indigo-100):not(.theme-preview-box *) {
+  background-color: #d8e2f3 !important;
+}
+
+html[data-theme='retro90s'] :is(.border-indigo-200, .border-indigo-300, .border-indigo-600):not(.theme-preview-box *) {
+  border-color: #000080 !important;
+}
+
+/* Keep header nav buttons legible on Win95 title bar */
+html[data-theme='retro90s'] header nav {
+  background-color: #c0c0c0 !important;
+  border: 2px solid #808080 !important;
+}
+
+html[data-theme='retro90s'] header button.bg-white {
+  color: #000000 !important;
+}
+
+/* Cards in Retro 90s: snappy 3D frame without floating blur */
+html[data-theme='retro90s'] .group.flex.cursor-pointer.flex-col:hover {
+  transform: none !important;
+  outline: 2px dotted #000080;
+  outline-offset: -4px;
+}

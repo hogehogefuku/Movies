@@ -33,6 +33,13 @@ import {
   type SortField,
   type ValidationErrorDetail,
 } from './types/movie';
+import {
+  applyUiTheme,
+  normalizeUiThemeId,
+  readCachedUiTheme,
+  writeCachedUiTheme,
+  type UiThemeId,
+} from './types/theme';
 import { buildVlcLaunchUrl } from './utils/format';
 import { filterAndSortMovies } from './utils/movieFilter';
 
@@ -87,6 +94,7 @@ export default function App() {
   // All movies cached in browser memory (loaded once on initial mount)
   const [allMovies, setAllMovies] = useState<Movie[]>([]);
   const [searchPresets, setSearchPresets] = useState<SearchPreset[]>([]);
+  const [uiTheme, setUiTheme] = useState<UiThemeId>(() => readCachedUiTheme());
   const [initialized, setInitialized] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -164,6 +172,31 @@ export default function App() {
   useEffect(() => {
     void loadAllMovies(false);
   }, [loadAllMovies]);
+
+  // Apply active UI theme to <html data-theme="...">
+  useEffect(() => {
+    applyUiTheme(uiTheme);
+  }, [uiTheme]);
+
+  // Sync shared UI theme from backend on startup
+  useEffect(() => {
+    let active = true;
+    adminApi
+      .getUiTheme()
+      .then((res) => {
+        if (active) {
+          const next = normalizeUiThemeId(res.theme);
+          setUiTheme(next);
+          writeCachedUiTheme(next);
+        }
+      })
+      .catch(() => {
+        // Keep cached/default theme if backend is temporarily unreachable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Load search preset chips from backend API (fallback to static public/search-presets.json)
   useEffect(() => {
@@ -516,6 +549,11 @@ export default function App() {
             onNotify={showToast}
             onRefreshMovies={() => void loadAllMovies(false)}
             onSearchPresetsUpdated={(next) => setSearchPresets(next)}
+            currentTheme={uiTheme}
+            onThemeChanged={(next) => {
+              setUiTheme(next);
+              writeCachedUiTheme(next);
+            }}
           />
         ) : selectedMovie ? (
           <MovieDetailView

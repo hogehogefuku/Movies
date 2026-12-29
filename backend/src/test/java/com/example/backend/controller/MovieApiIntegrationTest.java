@@ -68,6 +68,8 @@ class MovieApiIntegrationTest {
         registry.add(
                 "app.media.search-presets-path",
                 () -> mediaTempDir.resolve("search-presets.json").toString());
+        registry.add(
+                "app.media.ui-theme-path", () -> mediaTempDir.resolve("ui-theme.json").toString());
         registry.add("app.media.movie-scan-roots[0]", () -> "\\\\192.168.1.50\\Vol2");
     }
 
@@ -587,6 +589,21 @@ class MovieApiIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.length()").value(2))
                     .andExpect(jsonPath("$[1].label").value("テスト2"));
+
+            mockMvc.perform(get("/api/v1/ui-theme"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.theme").value("classic"));
+
+            mockMvc.perform(
+                            put("/api/v1/admin/ui-theme")
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("{\"theme\":\"cyber\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.theme").value("cyber"));
+
+            mockMvc.perform(get("/api/v1/ui-theme"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.theme").value("cyber"));
 
             mockMvc.perform(get("/api/v1/admin/duplicates/latest"))
                     .andExpect(status().isOk())

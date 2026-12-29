@@ -14,6 +14,7 @@ import type {
   ThumbnailGenerateJobRequest,
 } from '../types/admin';
 import type { ProblemDetail, SearchPreset } from '../types/movie';
+import type { UiThemeId } from '../types/theme';
 import { ApiError } from './movieApi';
 
 const DEFAULT_API_BASE = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080').replace(
@@ -182,6 +183,18 @@ export const adminApi = {
     return requestJson<SearchPreset[]>(
       '/api/v1/admin/search-presets',
       { method: 'PUT', body: JSON.stringify({ items }) },
+      baseUrl,
+    );
+  },
+
+  getUiTheme(baseUrl?: string): Promise<{ theme: string }> {
+    return requestJson<{ theme: string }>('/api/v1/ui-theme', { method: 'GET' }, baseUrl);
+  },
+
+  updateUiTheme(theme: UiThemeId, baseUrl?: string): Promise<{ theme: string }> {
+    return requestJson<{ theme: string }>(
+      '/api/v1/admin/ui-theme',
+      { method: 'PUT', body: JSON.stringify({ theme }) },
       baseUrl,
     );
   },

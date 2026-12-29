@@ -15,12 +15,15 @@ import com.example.backend.dto.ThumbnailDeleteOrphansResponse;
 import com.example.backend.dto.ThumbnailDiffResponse;
 import com.example.backend.dto.ThumbnailFailureResponse;
 import com.example.backend.dto.ThumbnailGenerateJobRequest;
+import com.example.backend.dto.UiThemeResponse;
+import com.example.backend.dto.UiThemeUpdateRequest;
 import com.example.backend.service.AdminDuplicateMovieService;
 import com.example.backend.service.AdminJobService;
 import com.example.backend.service.AdminMaintenanceService;
 import com.example.backend.service.AdminMovieMediaService;
 import com.example.backend.service.SearchPresetService;
 import com.example.backend.service.ThumbnailFailureService;
+import com.example.backend.service.UiThemeService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.util.List;
@@ -48,6 +51,7 @@ public class AdminController {
     private final AdminDuplicateMovieService adminDuplicateMovieService;
     private final SearchPresetService searchPresetService;
     private final ThumbnailFailureService thumbnailFailureService;
+    private final UiThemeService uiThemeService;
 
     public AdminController(
             AdminJobService adminJobService,
@@ -55,13 +59,15 @@ public class AdminController {
             AdminMovieMediaService adminMovieMediaService,
             AdminDuplicateMovieService adminDuplicateMovieService,
             SearchPresetService searchPresetService,
-            ThumbnailFailureService thumbnailFailureService) {
+            ThumbnailFailureService thumbnailFailureService,
+            UiThemeService uiThemeService) {
         this.adminJobService = adminJobService;
         this.adminMaintenanceService = adminMaintenanceService;
         this.adminMovieMediaService = adminMovieMediaService;
         this.adminDuplicateMovieService = adminDuplicateMovieService;
         this.searchPresetService = searchPresetService;
         this.thumbnailFailureService = thumbnailFailureService;
+        this.uiThemeService = uiThemeService;
     }
 
     @GetMapping("/status")
@@ -149,6 +155,11 @@ public class AdminController {
     public List<SearchPresetItem> updateSearchPresets(
             @Valid @RequestBody SearchPresetUpdateRequest request) {
         return searchPresetService.savePresets(request.items());
+    }
+
+    @PutMapping("/ui-theme")
+    public UiThemeResponse updateUiTheme(@Valid @RequestBody UiThemeUpdateRequest request) {
+        return uiThemeService.saveTheme(request.theme());
     }
 
     @PostMapping("/jobs/movies-duplicate-scan")
