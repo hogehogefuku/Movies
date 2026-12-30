@@ -99,6 +99,32 @@ export function buildVlcSameMovieGridEntries(
   });
 }
 
+export function buildVlcMultiMovieGridEntries(
+  movies: readonly { path: string | null; duration: number | null }[],
+  skipIntro: boolean,
+): VlcGridEntry[] {
+  const entries: VlcGridEntry[] = [];
+  for (const movie of movies) {
+    if (!movie.path || movie.path.trim().length === 0) {
+      continue;
+    }
+    const validDuration =
+      skipIntro &&
+      movie.duration != null &&
+      Number.isFinite(movie.duration) &&
+      movie.duration >= 60
+        ? movie.duration
+        : 0;
+    const startTimeSeconds = validDuration > 0 ? Math.floor(validDuration * 0.2) : 0;
+    entries.push(
+      startTimeSeconds > 0
+        ? { filePath: movie.path, startTimeSeconds }
+        : { filePath: movie.path },
+    );
+  }
+  return entries;
+}
+
 export function buildVlcGridLaunchUrl(
   entries: readonly VlcGridEntry[],
   protocol: string = DEFAULT_VIDEO_PROTOCOL,

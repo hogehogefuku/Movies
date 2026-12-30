@@ -2,8 +2,10 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  Check,
   Pencil,
   Play,
+  Plus,
   Star,
 } from 'lucide-react';
 import type { Movie, SortDirection, SortField } from '../types/movie';
@@ -27,6 +29,8 @@ interface MovieTableProps {
   sortField: SortField;
   sortDirection: SortDirection;
   busyUid: string | null;
+  vlcGridMovieIds?: number[];
+  onToggleVlcGridMovie?: (movie: Movie) => void;
   onHeaderSort: (field: SortField) => void;
   onSelectMovie: (movie: Movie) => void;
   onEditStats: (movie: Movie) => void;
@@ -58,6 +62,8 @@ export function MovieTable({
   sortField,
   sortDirection,
   busyUid,
+  vlcGridMovieIds = [],
+  onToggleVlcGridMovie,
   onHeaderSort,
   onSelectMovie,
   onEditStats,
@@ -219,18 +225,54 @@ export function MovieTable({
                         {movie.accessCount}
                       </span>
                       {showVlc && (
-                        <button
-                          type="button"
-                          disabled={isBusy || !movie.path}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onPlayVideo(movie);
-                          }}
-                          title={movie.path ? 'VLC で再生' : '動画パス未設定'}
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-400 bg-white text-slate-600 transition hover:border-indigo-600 hover:bg-indigo-600 hover:text-white disabled:opacity-40"
-                        >
-                          <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            disabled={isBusy || !movie.path}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onPlayVideo(movie);
+                            }}
+                            title={movie.path ? 'VLC で再生' : '動画パス未設定'}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-400 bg-white text-slate-600 transition hover:border-indigo-600 hover:bg-indigo-600 hover:text-white disabled:opacity-40"
+                          >
+                            <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
+                          </button>
+                          {onToggleVlcGridMovie &&
+                            movie.path &&
+                            (() => {
+                              const slotIdx = vlcGridMovieIds.indexOf(movie.id);
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onToggleVlcGridMovie(movie);
+                                  }}
+                                  title={
+                                    slotIdx >= 0
+                                      ? `6画面トレイの #${slotIdx + 1} から外す`
+                                      : '画面下の 6画面 VLC トレイに追加'
+                                  }
+                                  className={`inline-flex h-7 items-center gap-0.5 rounded-full border px-2 text-[10px] font-bold transition ${
+                                    slotIdx >= 0
+                                      ? 'border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700'
+                                      : 'border-slate-300 bg-white text-slate-600 hover:border-indigo-400 hover:text-indigo-700'
+                                  }`}
+                                >
+                                  {slotIdx >= 0 ? (
+                                    <>
+                                      <Check className="h-3 w-3" />#{slotIdx + 1}
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Plus className="h-3 w-3" />6
+                                    </>
+                                  )}
+                                </button>
+                              );
+                            })()}
+                        </>
                       )}
                     </div>
                   </td>

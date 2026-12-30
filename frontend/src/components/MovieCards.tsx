@@ -1,4 +1,4 @@
-import { ImageOff, Play, Star } from 'lucide-react';
+import { Check, ImageOff, Play, Plus, Star } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import type { Movie } from '../types/movie';
 import type { UiAnimationLevel } from '../types/theme';
@@ -28,6 +28,8 @@ interface MovieCardsProps {
   movies: Movie[];
   busyUid: string | null;
   animationLevel?: UiAnimationLevel;
+  vlcGridMovieIds?: number[];
+  onToggleVlcGridMovie?: (movie: Movie) => void;
   onSelectMovie: (movie: Movie) => void;
   onEditStats: (movie: Movie) => void;
   onPlayVideo: (movie: Movie) => void;
@@ -38,6 +40,8 @@ interface MovieCardItemProps {
   index: number;
   isBusy: boolean;
   animationLevel: UiAnimationLevel;
+  vlcGridSlotNumber: number | null;
+  onToggleVlcGridMovie?: (movie: Movie) => void;
   onSelectMovie: (movie: Movie) => void;
   onEditStats: (movie: Movie) => void;
   onPlayVideo: (movie: Movie) => void;
@@ -48,6 +52,8 @@ function MovieCardItem({
   index,
   isBusy,
   animationLevel,
+  vlcGridSlotNumber,
+  onToggleVlcGridMovie,
   onSelectMovie,
   onEditStats,
   onPlayVideo,
@@ -128,13 +134,44 @@ function MovieCardItem({
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
       style={{ '--card-delay': `${staggerDelay}ms` } as CSSProperties}
-      className={`anim-card-enter anim-tilt-card group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border shadow-xs transition hover:-translate-y-0.5 hover:shadow-md ${CARD_TIER_CLASS[tier]}`}
+      className={`anim-card-enter anim-tilt-card group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border shadow-xs transition hover:-translate-y-0.5 hover:shadow-md ${
+        vlcGridSlotNumber !== null ? 'ring-2 ring-indigo-500 ring-offset-1' : ''
+      } ${CARD_TIER_CLASS[tier]}`}
     >
       {/* Holographic Glare Overlay (rich mode 3D tilt) */}
       <div className="anim-tilt-glare" aria-hidden="true" />
 
       {/* Thumbnail crop preview + 3x10 Flipbook Hover Preview */}
       <div className="relative aspect-[6/7] w-full overflow-hidden bg-slate-900">
+        {showVlc && onToggleVlcGridMovie && movie.path && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleVlcGridMovie(movie);
+            }}
+            title={
+              vlcGridSlotNumber !== null
+                ? `6画面トレイの #${vlcGridSlotNumber} から外す`
+                : '画面下の 6画面 VLC トレイに追加'
+            }
+            className={`absolute top-2 right-2 z-20 inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-bold shadow-sm backdrop-blur-xs transition ${
+              vlcGridSlotNumber !== null
+                ? 'bg-indigo-600 text-white hover:bg-indigo-700'
+                : 'bg-black/60 text-white/95 opacity-85 hover:bg-indigo-600 hover:opacity-100'
+            }`}
+          >
+            {vlcGridSlotNumber !== null ? (
+              <>
+                <Check className="h-3 w-3" />#{vlcGridSlotNumber}
+              </>
+            ) : (
+              <>
+                <Plus className="h-3 w-3" />6
+              </>
+            )}
+          </button>
+        )}
         {imgError ? (
           <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-slate-100 text-slate-400">
             <ImageOff className="h-7 w-7" />
@@ -265,6 +302,8 @@ export function MovieCards({
   movies,
   busyUid,
   animationLevel = 'subtle',
+  vlcGridMovieIds = [],
+  onToggleVlcGridMovie,
   onSelectMovie,
   onEditStats,
   onPlayVideo,
@@ -276,18 +315,23 @@ export function MovieCards({
         isAppleMobile ? '' : 'lg:grid-cols-5'
       }`}
     >
-      {movies.map((movie, idx) => (
-        <MovieCardItem
-          key={movie.id}
-          movie={movie}
-          index={idx}
-          isBusy={busyUid === movie.uid}
-          animationLevel={animationLevel}
-          onSelectMovie={onSelectMovie}
-          onEditStats={onEditStats}
-          onPlayVideo={onPlayVideo}
-        />
-      ))}
+      {movies.map((movie, idx) => {
+        const slotIdx = vlcGridMovieIds.indexOf(movie.id);
+        return (
+          <MovieCardItem
+            key={movie.id}
+            movie={movie}
+            index={idx}
+            isBusy={busyUid === movie.uid}
+            animationLevel={animationLevel}
+            vlcGridSlotNumber={slotIdx >= 0 ? slotIdx + 1 : null}
+            onToggleVlcGridMovie={onToggleVlcGridMovie}
+            onSelectMovie={onSelectMovie}
+            onEditStats={onEditStats}
+            onPlayVideo={onPlayVideo}
+          />
+        );
+      })}
     </div>
   );
 }

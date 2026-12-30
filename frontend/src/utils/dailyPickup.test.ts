@@ -5,6 +5,7 @@ import {
   formatDisplayDateKey,
   formatLocalDateKey,
   pickDailyMovies,
+  pickRandomMovies,
 } from './dailyPickup';
 
 function makeMovie(id: number): Movie {
@@ -59,5 +60,18 @@ describe('dailyPickup', () => {
     const picks = pickDailyMovies(small, '2026-12-30');
     expect(picks).toHaveLength(3);
     expect(new Set(picks.map((m) => m.id))).toEqual(new Set([1, 2, 3]));
+  });
+
+  it('picks unique random movies up to requested count', () => {
+    const movies = Array.from({ length: 20 }, (_, i) => makeMovie(i + 1));
+    let step = 0;
+    const fakeRng = () => {
+      step += 1;
+      return ((step * 37) % 100) / 100;
+    };
+    const picked = pickRandomMovies(movies, 6, fakeRng);
+    expect(picked).toHaveLength(6);
+    expect(new Set(picked.map((m) => m.id)).size).toBe(6);
+    expect(pickRandomMovies([], 6)).toEqual([]);
   });
 });

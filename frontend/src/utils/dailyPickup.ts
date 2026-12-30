@@ -63,3 +63,22 @@ export function pickDailyMovies(
 
   return pool.slice(0, target);
 }
+
+export function pickRandomMovies(
+  movies: readonly Movie[],
+  count = 6,
+  rng: () => number = Math.random,
+): Movie[] {
+  if (movies.length === 0 || count <= 0) {
+    return [];
+  }
+  const pool = [...movies];
+  const target = Math.min(count, pool.length);
+  for (let i = 0; i < target; i += 1) {
+    const j = i + Math.floor(rng() * (pool.length - i));
+    const tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+  return pool.slice(0, target);
+}

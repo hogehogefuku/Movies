@@ -12,6 +12,7 @@ import {
   Loader2,
   Pencil,
   Play,
+  Plus,
   Rewind,
   Star,
   Volume2,
@@ -44,6 +45,8 @@ interface MovieDetailViewProps {
   hasPrev: boolean;
   hasNext: boolean;
   animationLevel?: UiAnimationLevel;
+  vlcGridSlotNumber?: number | null;
+  onToggleVlcGridMovie?: (movie: Movie) => void;
   onBack: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -68,6 +71,8 @@ export function MovieDetailView({
   hasPrev,
   hasNext,
   animationLevel = 'subtle',
+  vlcGridSlotNumber = null,
+  onToggleVlcGridMovie,
   onBack,
   onPrev,
   onNext,
@@ -339,6 +344,35 @@ export function MovieDetailView({
                   <LayoutGrid className="h-3.5 w-3.5" />
                   6画面 VLC
                 </button>
+                {onToggleVlcGridMovie && (
+                  <button
+                    type="button"
+                    disabled={!movie.path}
+                    onClick={() => onToggleVlcGridMovie(movie)}
+                    title={
+                      vlcGridSlotNumber !== null
+                        ? `6画面トレイの #${vlcGridSlotNumber} から外す`
+                        : '別々の6本再生トレイに追加'
+                    }
+                    className={`inline-flex items-center gap-1 rounded-md border px-3 py-2 text-xs font-semibold transition disabled:opacity-50 ${
+                      vlcGridSlotNumber !== null
+                        ? 'border-indigo-600 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {vlcGridSlotNumber !== null ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" />
+                        6枠選択中 (#{vlcGridSlotNumber})
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-3.5 w-3.5" />
+                        6枠に追加
+                      </>
+                    )}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleVlcCloseAllClick}

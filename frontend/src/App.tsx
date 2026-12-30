@@ -26,6 +26,7 @@ import { MovieTable } from './components/MovieTable';
 import { Pagination } from './components/Pagination';
 import { PictureCatalogView } from './components/PictureCatalogView';
 import { SearchFilterBar } from './components/SearchFilterBar';
+import { MAX_VLC_GRID_SLOTS, VlcGridTray } from './components/VlcGridTray';
 import {
   INITIAL_FILTER_STATE,
   type FilterFormState,
@@ -55,8 +56,16 @@ import {
   formatDisplayDateKey,
   formatLocalDateKey,
   pickDailyMovies,
+  pickRandomMovies,
 } from './utils/dailyPickup';
-import { buildVlcLaunchUrl, isAppleMobileDevice } from './utils/format';
+import {
+  buildVlcCloseAllUrl,
+  buildVlcGridLaunchUrl,
+  buildVlcLaunchUrl,
+  buildVlcMultiMovieGridEntries,
+  canUseVlcPlayback,
+  isAppleMobileDevice,
+} from './utils/format';
 import { filterAndSortMovies } from './utils/movieFilter';
 
 type ViewMode = 'table' | 'card';
@@ -103,9 +112,12 @@ export default function App() {
   const [filters, setFilters] = useState<FilterFormState>(INITIAL_FILTER_STATE);
   const deferredFilters = useDeferredValue(filters);
   const isAppleMobile = useMemo(() => isAppleMobileDevice(), []);
+  const showVlc = useMemo(() => canUseVlcPlayback(), []);
   const [pickupActive, setPickupActive] = useState(false);
   const [pickupDateKey, setPickupDateKey] = useState(() => formatLocalDateKey());
   const [pickupReroll, setPickupReroll] = useState(0);
+  const [vlcGridIds, setVlcGridIds] = useState<number[]>([]);
+  const [vlcGridSkipIntro, setVlcGridSkipIntro] = useState(true);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(() => (isAppleMobile ? 24 : 25));
   const [sortField, setSortField] = useState<SortField>('accessCount');
@@ -302,7 +314,113 @@ export default function App() {
     () => (selectedMovieId === null ? -1 : activeMovies.findIndex((m) => m.id === selectedMovieId)),
     [activeMovies, selectedMovieId],
   );
-  const selectedMovie = selectedIndex >= 0 ? activeMovies[selectedIndex] : null;
+  const selectedMovie = useMemo(() => {
+    if (selectedMovieId === null) {
+      return null;
+    }
+    if (selectedIndex >= 0) {
+      return activeMovies[selectedIndex];
+    }
+    return allMovies.find((m) => m.id === selectedMovieId) ?? null;
+  }, [activeMovies, allMovies, selectedIndex, selectedMovieId]);
+
+  const vlcGridMovies = useMemo(() => {
+    if (vlcGridIds.length === 0) {
+      return [];
+    }
+    const byId = new Map(allMovies.map((m) => [m.id, m]));
+    return vlcGridIds.map((id) => byId.get(id)).filter((m): m is Movie => Boolean(m));
+  }, [allMovies, vlcGridIds]);
+
+  const handleToggleVlcGridMovie = useCallback(
+    (movie: Movie) => {
+      if (!movie.path) {
+        showToast('error', '動画パスが設定されていないため 6 枠に追加できません。');
+        return;
+      }
+      if (vlcGridIds.includes(movie.id)) {
+        setVlcGridIds((prev) => prev.filter((id) => id !== movie.id));
+        return;
+      }
+      if (vlcGridIds.length >= MAX_VLC_GRID_SLOTS) {
+        showToast('error', '6 枠すべて埋まっています。トレイから枠を空けてから追加してください。');
+        return;
+      }
+      setVlcGridIds((prev) => (prev.includes(movie.id) ? prev : [...prev, movie.id]));
+    },
+    [showToast, vlcGridIds],
+  );
+
+  const handleRemoveVlcGridMovie = useCallback((movieId: number) => {
+    setVlcGridIds((prev) => prev.filter((id) => id !== movieId));
+  }, []);
+
+  const handleMoveVlcGridMovie = useCallback((fromIndex: number, toIndex: number) => {
+    setVlcGridIds((prev) => {
+      if (fromIndex < 0 || fromIndex >= prev.length || toIndex < 0 || toIndex >= prev.length) {
+        return prev;
+      }
+      const next = [...prev];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return next;
+    });
+  }, []);
+
+  const handleLaunchVlcGridTray = useCallback(() => {
+    const playableMovies = vlcGridMovies.filter((m) => Boolean(m.path && m.path.trim().length > 0));
+    const entries = buildVlcMultiMovieGridEntries(playableMovies, vlcGridSkipIntro);
+    if (entries.length === 0) {
+      showToast('error', '再生できる動画が選択されていません。');
+      return;
+    }
+    window.location.href = buildVlcGridLaunchUrl(entries);
+    showToast(
+      'success',
+      `6画面 VLC 起動リクエストを送信しました（${entries.length} 本 / アクセス回数 +1）`,
+    );
+
+    const uniqueUids = Array.from(new Set(playableMovies.map((m) => m.uid)));
+    void Promise.allSettled(uniqueUids.map((uid) => movieApi.incrementAccess(uid))).then(
+      (results) => {
+        const updatedById = new Map<number, Movie>();
+        let failedCount = 0;
+        for (const res of results) {
+          if (res.status === 'fulfilled') {
+            updatedById.set(res.value.id, res.value);
+          } else {
+            failedCount += 1;
+          }
+        }
+        if (updatedById.size > 0) {
+          setAllMovies((prev) => prev.map((item) => updatedById.get(item.id) ?? item));
+        }
+        if (failedCount > 0) {
+          showToast('error', `一部の動画（${failedCount} 件）のアクセス回数更新に失敗しました。`);
+        }
+      },
+    );
+  }, [showToast, vlcGridMovies, vlcGridSkipIntro]);
+
+  const handleCloseAllVlc = useCallback(() => {
+    window.location.href = buildVlcCloseAllUrl();
+  }, []);
+
+  const handleLaunchRandomVlcGrid = useCallback(() => {
+    const candidates = activeMovies.filter((m) => Boolean(m.path && m.path.trim().length > 0));
+    const picked = pickRandomMovies(candidates, MAX_VLC_GRID_SLOTS);
+    const entries = buildVlcMultiMovieGridEntries(picked, vlcGridSkipIntro);
+    if (entries.length === 0) {
+      showToast('error', '再生できる動画が一覧にありません。');
+      return;
+    }
+    setVlcGridIds(picked.map((m) => m.id));
+    window.location.href = buildVlcGridLaunchUrl(entries);
+    showToast(
+      'success',
+      `ランダム ${entries.length} 画面 VLC を起動しました（再生数カウントなし）`,
+    );
+  }, [activeMovies, showToast, vlcGridSkipIntro]);
 
   const handleToggleDailyPickup = () => {
     const todayKey = formatLocalDateKey();
@@ -456,6 +574,7 @@ export default function App() {
   };
 
   const isFilteringStale = filters !== deferredFilters;
+  const isVlcTrayVisible = showVlc && section === 'videos' && vlcGridMovies.length > 0;
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -551,6 +670,19 @@ export default function App() {
                   今日のピックアップ
                 </button>
 
+                {showVlc && (
+                  <button
+                    type="button"
+                    disabled={!initialized || activeMovies.length === 0}
+                    onClick={handleLaunchRandomVlcGrid}
+                    title="現在の一覧からランダムに 6 本選んで VLC 並列再生（再生数カウントなし）"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
+                  >
+                    <Shuffle className="h-3.5 w-3.5" />
+                    ランダム 6 画面
+                  </button>
+                )}
+
                 <button
                   type="button"
                   disabled={loading}
@@ -615,7 +747,11 @@ export default function App() {
       </header>
 
       {/* Main */}
-      <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-6 sm:px-6">
+      <main
+        className={`mx-auto max-w-[1440px] space-y-4 px-4 py-6 sm:px-6 ${
+          isVlcTrayVisible ? 'pb-36 lg:pb-28' : ''
+        }`}
+      >
         {section === 'images' ? (
           <div key="section-images" className="anim-view-enter">
             <PictureCatalogView
@@ -646,6 +782,12 @@ export default function App() {
             hasPrev={selectedIndex > 0}
             hasNext={selectedIndex >= 0 && selectedIndex < activeMovies.length - 1}
             animationLevel={uiAnimation}
+            vlcGridSlotNumber={
+              vlcGridIds.includes(selectedMovie.id)
+                ? vlcGridIds.indexOf(selectedMovie.id) + 1
+                : null
+            }
+            onToggleVlcGridMovie={handleToggleVlcGridMovie}
             onBack={() => setSelectedMovieId(null)}
             onPrev={() => {
               if (selectedIndex > 0) {
@@ -773,6 +915,8 @@ export default function App() {
                       sortField={sortField}
                       sortDirection={sortDirection}
                       busyUid={busyUid}
+                      vlcGridMovieIds={vlcGridIds}
+                      onToggleVlcGridMovie={handleToggleVlcGridMovie}
                       onHeaderSort={handleHeaderSort}
                       onSelectMovie={(movie) => setSelectedMovieId(movie.id)}
                       onEditStats={(movie) => {
@@ -796,6 +940,8 @@ export default function App() {
                       movies={pagedMovies}
                       busyUid={busyUid}
                       animationLevel={uiAnimation}
+                      vlcGridMovieIds={vlcGridIds}
+                      onToggleVlcGridMovie={handleToggleVlcGridMovie}
                       onSelectMovie={(movie) => setSelectedMovieId(movie.id)}
                       onEditStats={(movie) => {
                         setModalError(null);
@@ -845,10 +991,27 @@ export default function App() {
         />
       )}
 
+      {/* Bottom 6-slot VLC Multi-Movie Tray (PC only) */}
+      {isVlcTrayVisible && (
+        <VlcGridTray
+          selectedMovies={vlcGridMovies}
+          skipIntro={vlcGridSkipIntro}
+          onToggleSkipIntro={() => setVlcGridSkipIntro((prev) => !prev)}
+          onSelectMovie={(movie) => setSelectedMovieId(movie.id)}
+          onRemoveMovie={handleRemoveVlcGridMovie}
+          onMoveMovie={handleMoveVlcGridMovie}
+          onClearAll={() => setVlcGridIds([])}
+          onLaunchGrid={handleLaunchVlcGridTray}
+          onCloseAllVlc={handleCloseAllVlc}
+        />
+      )}
+
       {/* Toast */}
       {toast && (
         <div
-          className={`anim-toast-enter fixed right-5 bottom-5 z-50 flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium shadow-lg ${
+          className={`anim-toast-enter fixed right-5 z-50 flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium shadow-lg ${
+            isVlcTrayVisible ? 'bottom-28 lg:bottom-24' : 'bottom-5'
+          } ${
             toast.type === 'success' ? 'bg-slate-900 text-white' : 'bg-rose-600 text-white'
           }`}
         >

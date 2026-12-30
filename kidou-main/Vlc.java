@@ -88,7 +88,6 @@ public class Vlc {
             command.add("--no-one-instance");
             command.add("--no-video-title-show");
             command.add("--no-qt-video-autoresize");
-            command.add("--qt-minimal-view");
             if (i > 0) {
                 // Keep audio on top-left slot (0) only so 6 streams don't overlap loudly
                 command.add("--no-audio");

@@ -8,6 +8,7 @@ import {
   buildVlcCloseAllUrl,
   buildVlcGridLaunchUrl,
   buildVlcLaunchUrl,
+  buildVlcMultiMovieGridEntries,
   buildVlcSameMovieGridEntries,
   canUseVlcPlayback,
   formatDuration,
@@ -56,6 +57,25 @@ describe('buildVlcLaunchUrl', () => {
     expect(decoded.startsWith('GRID6||')).toBe(true);
     expect(decoded.split('||')).toHaveLength(7);
     expect(buildVlcCloseAllUrl('vlc')).toBe('vlc:CLOSE_ALL');
+  });
+
+  it('builds multi-movie grid entries with optional 20% intro skip', () => {
+    const movies = [
+      { path: '\\\\192.168.1.50\\Vol2\\a.mp4', duration: 1000 },
+      { path: '\\\\192.168.1.50\\Vol2\\b.mp4', duration: 40 },
+      { path: null, duration: 500 },
+    ];
+    const skipped = buildVlcMultiMovieGridEntries(movies, true);
+    expect(skipped).toEqual([
+      { filePath: '\\\\192.168.1.50\\Vol2\\a.mp4', startTimeSeconds: 200 },
+      { filePath: '\\\\192.168.1.50\\Vol2\\b.mp4' },
+    ]);
+
+    const fromStart = buildVlcMultiMovieGridEntries(movies, false);
+    expect(fromStart).toEqual([
+      { filePath: '\\\\192.168.1.50\\Vol2\\a.mp4' },
+      { filePath: '\\\\192.168.1.50\\Vol2\\b.mp4' },
+    ]);
   });
 });
 
