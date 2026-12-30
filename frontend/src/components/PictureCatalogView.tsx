@@ -27,7 +27,7 @@ import { buildPictureFileUrl, pictureApi } from '../api/pictureApi';
 import type { SortDirection } from '../types/movie';
 import type { Picture, PictureSortField, PictureStatsRequest } from '../types/picture';
 import type { UiAnimationLevel } from '../types/theme';
-import { getAccessTier, splitKeywords, type AccessTier } from '../utils/format';
+import { getAccessTier, isAppleMobileDevice, splitKeywords, type AccessTier } from '../utils/format';
 import { parseSearchQuery } from '../utils/movieFilter';
 import { Pagination } from './Pagination';
 import { PictureDetailView } from './PictureDetailView';
@@ -93,8 +93,9 @@ export function PictureCatalogView({
   const [selectedAuthor, setSelectedAuthor] = useState('');
   const [sortField, setSortField] = useState<PictureSortField>('accessCount');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
+  const isAppleMobile = useMemo(() => isAppleMobileDevice(), []);
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(25);
+  const [pageSize, setPageSize] = useState(() => (isAppleMobile ? 24 : 25));
   const [selectedPictureId, setSelectedPictureId] = useState<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -457,9 +458,19 @@ export function PictureCatalogView({
               }}
               className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none"
             >
-              <option value={25}>25 件 (5×5)</option>
-              <option value={50}>50 件</option>
-              <option value={100}>100 件</option>
+              {isAppleMobile ? (
+                <>
+                  <option value={24}>24 件 (4×6)</option>
+                  <option value={48}>48 件</option>
+                  <option value={96}>96 件</option>
+                </>
+              ) : (
+                <>
+                  <option value={25}>25 件 (5×5)</option>
+                  <option value={50}>50 件</option>
+                  <option value={100}>100 件</option>
+                </>
+              )}
             </select>
           </div>
         </div>
@@ -505,7 +516,11 @@ export function PictureCatalogView({
           />
 
           {viewMode === 'card' ? (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            <div
+              className={`grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 ${
+                isAppleMobile ? '' : 'lg:grid-cols-5'
+              }`}
+            >
               {pagedPictures.map((item, idx) => {
                 const tier = getAccessTier(item.accessCount);
                 const end = item.endPage ?? item.pageCount;

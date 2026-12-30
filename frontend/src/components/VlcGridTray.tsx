@@ -1,29 +1,41 @@
 import {
+  BookmarkPlus,
+  Check,
   ChevronLeft,
   ChevronRight,
   ImageOff,
   LayoutGrid,
+  Loader2,
   Trash2,
   Volume2,
   X,
   XCircle,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import type { Movie } from '../types/movie';
 import { buildThumbnailUrl } from '../utils/format';
+import { formatScenarioTime } from '../utils/vlcScenario';
 
 export const MAX_VLC_GRID_SLOTS = 6;
 
+export interface ResolvedVlcTraySlot {
+  key: string;
+  movie: Movie;
+  startTimeSeconds: number | null;
+}
+
 interface VlcGridTrayProps {
-  selectedMovies: Movie[];
+  slots: ResolvedVlcTraySlot[];
   skipIntro: boolean;
+  skipAccessCount?: boolean;
   onToggleSkipIntro: () => void;
   onSelectMovie: (movie: Movie) => void;
-  onRemoveMovie: (movieId: number) => void;
-  onMoveMovie: (fromIndex: number, toIndex: number) => void;
+  onRemoveSlot: (slotIndex: number) => void;
+  onMoveSlot: (fromIndex: number, toIndex: number) => void;
   onClearAll: () => void;
   onLaunchGrid: () => void;
   onCloseAllVlc: () => void;
+  onSaveAsScenario?: (name: string) => Promise<boolean>;
 }
 
 function TraySlotThumbnail({ movie }: { movie: Movie }) {
@@ -48,19 +60,46 @@ function TraySlotThumbnail({ movie }: { movie: Movie }) {
 }
 
 export function VlcGridTray({
-  selectedMovies,
+  slots,
   skipIntro,
+  skipAccessCount = false,
   onToggleSkipIntro,
   onSelectMovie,
-  onRemoveMovie,
-  onMoveMovie,
+  onRemoveSlot,
+  onMoveSlot,
   onClearAll,
   onLaunchGrid,
   onCloseAllVlc,
+  onSaveAsScenario,
 }: VlcGridTrayProps) {
-  if (selectedMovies.length === 0) {
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [scenarioName, setScenarioName] = useState('');
+  const [savingScenario, setSavingScenario] = useState(false);
+
+  if (slots.length === 0) {
     return null;
   }
+
+  const handleSaveSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!onSaveAsScenario || savingScenario) {
+      return;
+    }
+    const trimmed = scenarioName.trim();
+    if (!trimmed) {
+      return;
+    }
+    setSavingScenario(true);
+    try {
+      const ok = await onSaveAsScenario(trimmed);
+      if (ok) {
+        setScenarioName('');
+        setSaveOpen(false);
+      }
+    } finally {
+      setSavingScenario(false);
+    }
+  };
 
   return (
     <div
@@ -72,9 +111,9 @@ export function VlcGridTray({
         {/* 6 Slots */}
         <div className="grid min-w-0 flex-1 grid-cols-3 gap-2 sm:grid-cols-6">
           {Array.from({ length: MAX_VLC_GRID_SLOTS }, (_, slotIdx) => {
-            const movie = selectedMovies[slotIdx] ?? null;
+            const slot = slots[slotIdx] ?? null;
 
-            if (!movie) {
+            if (!slot) {
               return (
                 <div
                   key={`empty-${slotIdx}`}
@@ -89,9 +128,11 @@ export function VlcGridTray({
               );
             }
 
+            const { movie, startTimeSeconds } = slot;
+
             return (
               <div
-                key={movie.id}
+                key={slot.key}
                 role="button"
                 tabIndex={0}
                 onClick={() => onSelectMovie(movie)}
@@ -101,7 +142,7 @@ export function VlcGridTray({
                     onSelectMovie(movie);
                   }
                 }}
-                title={`${movie.title}（クリックで詳細画面を開く）`}
+                title={`${movie.title}${startTimeSeconds !== null ? ` (${formatScenarioTime(startTimeSeconds)}〜)` : ''}（クリックで詳細画面を開く）`}
                 className={`group relative flex h-16 cursor-pointer overflow-hidden rounded-lg border bg-white shadow-xs transition hover:border-indigo-500 hover:shadow-sm ${
                   slotIdx === 0 ? 'border-amber-400 ring-1 ring-amber-300/60' : 'border-indigo-300'
                 }`}
@@ -116,6 +157,11 @@ export function VlcGridTray({
                     #{slotIdx + 1}
                     {slotIdx === 0 && <Volume2 className="h-2.5 w-2.5" />}
                   </span>
+                  {startTimeSeconds !== null && (
+                    <span className="absolute right-0.5 bottom-0.5 rounded bg-black/80 px-1 font-mono text-[8px] font-semibold text-amber-300">
+                      {formatScenarioTime(startTimeSeconds)}
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex min-w-0 flex-1 flex-col justify-between p-1.5 pr-5">
@@ -128,7 +174,7 @@ export function VlcGridTray({
                       disabled={slotIdx === 0}
                       onClick={(e) => {
                         e.stopPropagation();
-                        onMoveMovie(slotIdx, slotIdx - 1);
+                        onMoveSlot(slotIdx, slotIdx - 1);
                       }}
                       title="左の枠へ移動"
                       className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-25"
@@ -137,10 +183,10 @@ export function VlcGridTray({
                     </button>
                     <button
                       type="button"
-                      disabled={slotIdx >= selectedMovies.length - 1}
+                      disabled={slotIdx >= slots.length - 1}
                       onClick={(e) => {
                         e.stopPropagation();
-                        onMoveMovie(slotIdx, slotIdx + 1);
+                        onMoveSlot(slotIdx, slotIdx + 1);
                       }}
                       title="右の枠へ移動"
                       className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-25"
@@ -154,7 +200,7 @@ export function VlcGridTray({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onRemoveMovie(movie.id);
+                    onRemoveSlot(slotIdx);
                   }}
                   aria-label={`${movie.title} を6枠から外す`}
                   title="枠から外す"
@@ -173,10 +219,15 @@ export function VlcGridTray({
             <button
               type="button"
               onClick={onLaunchGrid}
+              title={
+                skipAccessCount
+                  ? 'ランダム選出のため再生数カウントなしで 6 画面 VLC 起動'
+                  : '選択した動画で 6 画面 VLC 起動（重複を除きアクセス回数 +1）'
+              }
               className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
             >
               <LayoutGrid className="h-3.5 w-3.5" />
-              6画面 VLC 起動 ({selectedMovies.length}/{MAX_VLC_GRID_SLOTS})
+              6画面 VLC 起動 ({slots.length}/{MAX_VLC_GRID_SLOTS})
             </button>
             <button
               type="button"
@@ -200,15 +251,53 @@ export function VlcGridTray({
               冒頭スキップ (20%〜)
             </label>
 
-            <button
-              type="button"
-              onClick={onClearAll}
-              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-500 hover:bg-rose-50 hover:text-rose-600"
-            >
-              <Trash2 className="h-3 w-3" />
-              クリア
-            </button>
+            <div className="flex items-center gap-1">
+              {onSaveAsScenario && (
+                <button
+                  type="button"
+                  onClick={() => setSaveOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50"
+                >
+                  <BookmarkPlus className="h-3 w-3" />
+                  シナリオ保存
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onClearAll}
+                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+              >
+                <Trash2 className="h-3 w-3" />
+                クリア
+              </button>
+            </div>
           </div>
+
+          {saveOpen && onSaveAsScenario && (
+            <form onSubmit={(e) => void handleSaveSubmit(e)} className="flex items-center gap-1">
+              <input
+                type="text"
+                required
+                maxLength={120}
+                value={scenarioName}
+                onChange={(e) => setScenarioName(e.target.value)}
+                placeholder="シナリオ名を入力..."
+                className="min-w-0 flex-1 rounded-md border border-indigo-300 bg-white px-2 py-1 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={savingScenario || scenarioName.trim().length === 0}
+                className="inline-flex items-center gap-0.5 rounded-md bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+              >
+                {savingScenario ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Check className="h-3 w-3" />
+                )}
+                保存
+              </button>
+            </form>
+          )}
         </div>
       </div>
     </div>

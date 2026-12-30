@@ -9,6 +9,7 @@ import {
   FolderSearch,
   HardDrive,
   Image as ImageIcon,
+  LayoutGrid,
   Loader2,
   Palette,
   Play,
@@ -29,8 +30,10 @@ import { DuplicateMovieChecker } from './DuplicateMovieChecker';
 import { SearchPresetEditor } from './SearchPresetEditor';
 import { ThemeManagerPanel } from './ThemeManagerPanel';
 import { ThumbnailFailurePanel } from './ThumbnailFailurePanel';
-import type { SearchPreset } from '../types/movie';
+import { VlcScenarioEditor } from './VlcScenarioEditor';
+import type { Movie, SearchPreset } from '../types/movie';
 import type { UiAnimationLevel, UiAppearanceSettings, UiThemeId } from '../types/theme';
+import type { VlcScenario } from '../types/vlcScenario';
 import type {
   AdminJob,
   AdminStatus,
@@ -43,21 +46,29 @@ import type {
 } from '../types/admin';
 
 interface AdminViewProps {
+  allMovies: Movie[];
+  trayMovies: Movie[];
+  traySkipIntro: boolean;
+  vlcScenarios: VlcScenario[];
+  initialTab?: AdminTab;
   onBackToVideos: () => void;
   onNotify: (type: 'success' | 'error', message: string) => void;
   onRefreshMovies: () => void;
   onSearchPresetsUpdated: (presets: SearchPreset[]) => void;
+  onVlcScenariosUpdated: (scenarios: VlcScenario[]) => void;
+  onPlayVlcScenario: (scenario: VlcScenario) => void;
   currentTheme: UiThemeId;
   currentAnimation: UiAnimationLevel;
   onAppearanceChanged: (next: UiAppearanceSettings) => void;
 }
 
-type AdminTab =
+export type AdminTab =
   | 'movie-ingest'
   | 'pictures'
   | 'maintenance'
   | 'duplicates'
   | 'search-presets'
+  | 'vlc-scenarios'
   | 'appearance';
 
 function formatJobTime(iso: string | null): string {
@@ -97,15 +108,26 @@ function getStatusBadge(status: AdminJob['status']): { label: string; className:
 }
 
 export function AdminView({
+  allMovies,
+  trayMovies,
+  traySkipIntro,
+  vlcScenarios,
+  initialTab = 'movie-ingest',
   onBackToVideos,
   onNotify,
   onRefreshMovies,
   onSearchPresetsUpdated,
+  onVlcScenariosUpdated,
+  onPlayVlcScenario,
   currentTheme,
   currentAnimation,
   onAppearanceChanged,
 }: AdminViewProps) {
-  const [activeTab, setActiveTab] = useState<AdminTab>('movie-ingest');
+  const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
   const [status, setStatus] = useState<AdminStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -643,6 +665,29 @@ export function AdminView({
         >
           <Tag className="h-4 w-4" />
           検索 TIPS 編集
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('vlc-scenarios')}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-4 py-2 text-xs font-semibold transition ${
+            activeTab === 'vlc-scenarios'
+              ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs'
+              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          <LayoutGrid className="h-4 w-4" />
+          6画面シナリオ
+          {vlcScenarios.length > 0 && (
+            <span
+              className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] ${
+                activeTab === 'vlc-scenarios'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-indigo-50 text-indigo-700'
+              }`}
+            >
+              {vlcScenarios.length}
+            </span>
+          )}
         </button>
         <button
           type="button"
@@ -1444,7 +1489,22 @@ export function AdminView({
         <SearchPresetEditor onNotify={onNotify} onPresetsUpdated={onSearchPresetsUpdated} />
       )}
 
-      {/* Tab 6: Appearance (UI Theme Switcher) */}
+      {/* Tab 6: 6-Window VLC Scenarios */}
+      {activeTab === 'vlc-scenarios' && (
+        <div className="anim-view-enter">
+          <VlcScenarioEditor
+            allMovies={allMovies}
+            trayMovies={trayMovies}
+            traySkipIntro={traySkipIntro}
+            scenarios={vlcScenarios}
+            onScenariosUpdated={onVlcScenariosUpdated}
+            onPlayScenario={onPlayVlcScenario}
+            onNotify={onNotify}
+          />
+        </div>
+      )}
+
+      {/* Tab 7: Appearance (UI Theme Switcher) */}
       {activeTab === 'appearance' && (
         <div className="anim-view-enter">
           <ThemeManagerPanel

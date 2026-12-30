@@ -17,6 +17,8 @@ import com.example.backend.dto.ThumbnailFailureResponse;
 import com.example.backend.dto.ThumbnailGenerateJobRequest;
 import com.example.backend.dto.UiThemeResponse;
 import com.example.backend.dto.UiThemeUpdateRequest;
+import com.example.backend.dto.VlcScenarioItem;
+import com.example.backend.dto.VlcScenarioUpdateRequest;
 import com.example.backend.service.AdminDuplicateMovieService;
 import com.example.backend.service.AdminJobService;
 import com.example.backend.service.AdminMaintenanceService;
@@ -24,6 +26,7 @@ import com.example.backend.service.AdminMovieMediaService;
 import com.example.backend.service.SearchPresetService;
 import com.example.backend.service.ThumbnailFailureService;
 import com.example.backend.service.UiThemeService;
+import com.example.backend.service.VlcScenarioService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.util.List;
@@ -52,6 +55,7 @@ public class AdminController {
     private final SearchPresetService searchPresetService;
     private final ThumbnailFailureService thumbnailFailureService;
     private final UiThemeService uiThemeService;
+    private final VlcScenarioService vlcScenarioService;
 
     public AdminController(
             AdminJobService adminJobService,
@@ -60,7 +64,8 @@ public class AdminController {
             AdminDuplicateMovieService adminDuplicateMovieService,
             SearchPresetService searchPresetService,
             ThumbnailFailureService thumbnailFailureService,
-            UiThemeService uiThemeService) {
+            UiThemeService uiThemeService,
+            VlcScenarioService vlcScenarioService) {
         this.adminJobService = adminJobService;
         this.adminMaintenanceService = adminMaintenanceService;
         this.adminMovieMediaService = adminMovieMediaService;
@@ -68,6 +73,7 @@ public class AdminController {
         this.searchPresetService = searchPresetService;
         this.thumbnailFailureService = thumbnailFailureService;
         this.uiThemeService = uiThemeService;
+        this.vlcScenarioService = vlcScenarioService;
     }
 
     @GetMapping("/status")
@@ -160,6 +166,12 @@ public class AdminController {
     @PutMapping("/ui-theme")
     public UiThemeResponse updateUiTheme(@Valid @RequestBody UiThemeUpdateRequest request) {
         return uiThemeService.saveTheme(request.theme(), request.animation());
+    }
+
+    @PutMapping("/vlc-scenarios")
+    public List<VlcScenarioItem> updateVlcScenarios(
+            @Valid @RequestBody VlcScenarioUpdateRequest request) {
+        return vlcScenarioService.saveScenarios(request.items());
     }
 
     @PostMapping("/jobs/movies-duplicate-scan")

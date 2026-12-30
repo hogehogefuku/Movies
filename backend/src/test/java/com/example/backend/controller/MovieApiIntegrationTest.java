@@ -70,6 +70,9 @@ class MovieApiIntegrationTest {
                 () -> mediaTempDir.resolve("search-presets.json").toString());
         registry.add(
                 "app.media.ui-theme-path", () -> mediaTempDir.resolve("ui-theme.json").toString());
+        registry.add(
+                "app.media.vlc-scenarios-path",
+                () -> mediaTempDir.resolve("vlc-scenarios.json").toString());
         registry.add("app.media.movie-scan-roots[0]", () -> "\\\\192.168.1.50\\Vol2");
     }
 
@@ -607,6 +610,28 @@ class MovieApiIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.theme").value("cyber"))
                     .andExpect(jsonPath("$.animation").value("rich"));
+
+            mockMvc.perform(get("/api/v1/vlc-scenarios"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(0));
+
+            mockMvc.perform(
+                            put("/api/v1/admin/vlc-scenarios")
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(
+                                            "{\"items\":[{\"id\":\"sc-1\",\"name\":\"名シーン6選\","
+                                                    + "\"description\":\"お気に入り\","
+                                                    + "\"slots\":[{\"movieId\":1,\"uid\":\"uid-1\","
+                                                    + "\"startTimeSeconds\":120}]}]}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].name").value("名シーン6選"))
+                    .andExpect(jsonPath("$[0].slots[0].startTimeSeconds").value(120));
+
+            mockMvc.perform(get("/api/v1/vlc-scenarios"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].id").value("sc-1"));
 
             mockMvc.perform(get("/api/v1/admin/duplicates/latest"))
                     .andExpect(status().isOk())

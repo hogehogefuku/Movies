@@ -52,6 +52,7 @@ app:
     thumbnails-dir: ${MEDIA_THUMBNAILS_DIR:C:/MovieThumbnails}
     search-presets-path: ${MEDIA_SEARCH_PRESETS_PATH:data/search-presets.json}
     ui-theme-path: ${MEDIA_UI_THEME_PATH:data/ui-theme.json}
+    vlc-scenarios-path: ${MEDIA_VLC_SCENARIOS_PATH:data/vlc-scenarios.json}
     movie-scan-roots:
       - "//192.168.1.50/Vol1/1"
       - "//192.168.1.50/Vol2"

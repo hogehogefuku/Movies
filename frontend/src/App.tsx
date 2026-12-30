@@ -1,11 +1,14 @@
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
+  Clapperboard,
   Database,
   Film,
   Image as ImageIcon,
   LayoutGrid,
   Loader2,
+  Play,
   RefreshCw,
   RotateCcw,
   Settings,
@@ -14,10 +17,10 @@ import {
   Table as TableIcon,
   X,
 } from 'lucide-react';
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { adminApi } from './api/adminApi';
 import { ApiError, movieApi } from './api/movieApi';
-import { AdminView } from './components/AdminView';
+import { AdminView, type AdminTab } from './components/AdminView';
 import { MovieCards } from './components/MovieCards';
 import { MovieDetailView } from './components/MovieDetailView';
 import { MovieFormModal } from './components/MovieFormModal';
@@ -26,7 +29,11 @@ import { MovieTable } from './components/MovieTable';
 import { Pagination } from './components/Pagination';
 import { PictureCatalogView } from './components/PictureCatalogView';
 import { SearchFilterBar } from './components/SearchFilterBar';
-import { MAX_VLC_GRID_SLOTS, VlcGridTray } from './components/VlcGridTray';
+import {
+  MAX_VLC_GRID_SLOTS,
+  VlcGridTray,
+  type ResolvedVlcTraySlot,
+} from './components/VlcGridTray';
 import {
   INITIAL_FILTER_STATE,
   type FilterFormState,
@@ -51,6 +58,7 @@ import {
   type UiAppearanceSettings,
   type UiThemeId,
 } from './types/theme';
+import type { VlcScenario, VlcScenarioSlot } from './types/vlcScenario';
 import {
   DAILY_PICKUP_COUNT,
   formatDisplayDateKey,
@@ -62,11 +70,12 @@ import {
   buildVlcCloseAllUrl,
   buildVlcGridLaunchUrl,
   buildVlcLaunchUrl,
-  buildVlcMultiMovieGridEntries,
   canUseVlcPlayback,
   isAppleMobileDevice,
+  type VlcGridEntry,
 } from './utils/format';
 import { filterAndSortMovies } from './utils/movieFilter';
+import { formatScenarioTime } from './utils/vlcScenario';
 
 type ViewMode = 'table' | 'card';
 type AppSection = 'videos' | 'images' | 'admin';
@@ -104,6 +113,18 @@ interface ToastState {
   message: string;
 }
 
+interface VlcTraySlotState {
+  key: string;
+  movieId: number;
+  startTimeSeconds: number | null;
+}
+
+let traySlotKeySeq = 0;
+function nextTraySlotKey(): string {
+  traySlotKeySeq += 1;
+  return `tray-${traySlotKeySeq}`;
+}
+
 export default function App() {
   const initialRoute = useMemo(() => parseHashRoute(window.location.hash), []);
   const [section, setSection] = useState<AppSection>(initialRoute.section);
@@ -116,7 +137,10 @@ export default function App() {
   const [pickupActive, setPickupActive] = useState(false);
   const [pickupDateKey, setPickupDateKey] = useState(() => formatLocalDateKey());
   const [pickupReroll, setPickupReroll] = useState(0);
-  const [vlcGridIds, setVlcGridIds] = useState<number[]>([]);
+  const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
+  const [randomGridIds, setRandomGridIds] = useState<number[] | null>(null);
+  const [vlcTrayIsRandom, setVlcTrayIsRandom] = useState(false);
+  const [vlcGridSlots, setVlcGridSlots] = useState<VlcTraySlotState[]>([]);
   const [vlcGridSkipIntro, setVlcGridSkipIntro] = useState(true);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(() => (isAppleMobile ? 24 : 25));
@@ -126,6 +150,10 @@ export default function App() {
   // All movies cached in browser memory (loaded once on initial mount)
   const [allMovies, setAllMovies] = useState<Movie[]>([]);
   const [searchPresets, setSearchPresets] = useState<SearchPreset[]>([]);
+  const [vlcScenarios, setVlcScenarios] = useState<VlcScenario[]>([]);
+  const [scenarioMenuOpen, setScenarioMenuOpen] = useState(false);
+  const scenarioMenuRef = useRef<HTMLDivElement>(null);
+  const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>('movie-ingest');
   const [uiTheme, setUiTheme] = useState<UiThemeId>(() => readCachedUiTheme());
   const [uiAnimation, setUiAnimation] = useState<UiAnimationLevel>(() => readCachedUiAnimation());
   const [initialized, setInitialized] = useState(false);
@@ -238,6 +266,47 @@ export default function App() {
     };
   }, []);
 
+  // Load saved 6-window VLC scenarios from backend
+  useEffect(() => {
+    let active = true;
+    adminApi
+      .getVlcScenarios()
+      .then((items) => {
+        if (active && Array.isArray(items)) {
+          setVlcScenarios(items);
+        }
+      })
+      .catch(() => {
+        // Scenarios are optional
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Close scenario dropdown on outside click or Escape
+  useEffect(() => {
+    if (!scenarioMenuOpen) {
+      return;
+    }
+    const handleClickOutside = (e: MouseEvent) => {
+      if (scenarioMenuRef.current && !scenarioMenuRef.current.contains(e.target as Node)) {
+        setScenarioMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setScenarioMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [scenarioMenuOpen]);
+
   const handleAppearanceChanged = useCallback((next: UiAppearanceSettings) => {
     setUiTheme(next.theme);
     setUiAnimation(next.animation);
@@ -290,6 +359,29 @@ export default function App() {
     [allMovies, deferredFilters, sortField, sortDirection],
   );
 
+  const activeScenario = useMemo(
+    () => (activeScenarioId ? vlcScenarios.find((s) => s.id === activeScenarioId) ?? null : null),
+    [activeScenarioId, vlcScenarios],
+  );
+
+  const scenarioMovies = useMemo(() => {
+    if (!activeScenario) {
+      return [];
+    }
+    const byId = new Map(allMovies.map((m) => [m.id, m]));
+    const byUid = new Map(allMovies.map((m) => [m.uid, m]));
+    const seen = new Set<number>();
+    const list: Movie[] = [];
+    for (const slot of activeScenario.slots) {
+      const m = byId.get(slot.movieId) ?? byUid.get(slot.uid);
+      if (m && !seen.has(m.id)) {
+        seen.add(m.id);
+        list.push(m);
+      }
+    }
+    return list;
+  }, [activeScenario, allMovies]);
+
   const pickupMovies = useMemo(
     () =>
       pickupActive
@@ -298,17 +390,33 @@ export default function App() {
     [allMovies, pickupActive, pickupDateKey, pickupReroll],
   );
 
-  const activeMovies = pickupActive ? pickupMovies : filteredMovies;
+  const randomGridMovies = useMemo(() => {
+    if (!randomGridIds || randomGridIds.length === 0) {
+      return [];
+    }
+    const byId = new Map(allMovies.map((m) => [m.id, m]));
+    return randomGridIds.map((id) => byId.get(id)).filter((m): m is Movie => Boolean(m));
+  }, [allMovies, randomGridIds]);
+
+  const isRandomGridView = randomGridIds !== null && randomGridMovies.length > 0;
+  const activeMovies = activeScenario
+    ? scenarioMovies
+    : isRandomGridView
+      ? randomGridMovies
+      : pickupActive
+        ? pickupMovies
+        : filteredMovies;
+  const isSpecialList = activeScenario !== null || isRandomGridView || pickupActive;
   const totalElements = activeMovies.length;
-  const totalPages = pickupActive ? (totalElements > 0 ? 1 : 0) : Math.ceil(totalElements / pageSize);
+  const totalPages = isSpecialList ? (totalElements > 0 ? 1 : 0) : Math.ceil(totalElements / pageSize);
   const safePage = totalPages > 0 ? Math.min(page, totalPages - 1) : 0;
   const pagedMovies = useMemo(() => {
-    if (pickupActive) {
+    if (isSpecialList) {
       return activeMovies;
     }
     const start = safePage * pageSize;
     return activeMovies.slice(start, start + pageSize);
-  }, [activeMovies, pageSize, pickupActive, safePage]);
+  }, [activeMovies, isSpecialList, pageSize, safePage]);
 
   const selectedIndex = useMemo(
     () => (selectedMovieId === null ? -1 : activeMovies.findIndex((m) => m.id === selectedMovieId)),
@@ -324,13 +432,41 @@ export default function App() {
     return allMovies.find((m) => m.id === selectedMovieId) ?? null;
   }, [activeMovies, allMovies, selectedIndex, selectedMovieId]);
 
-  const vlcGridMovies = useMemo(() => {
-    if (vlcGridIds.length === 0) {
+  const resolvedVlcTraySlots = useMemo<ResolvedVlcTraySlot[]>(() => {
+    if (vlcGridSlots.length === 0) {
       return [];
     }
     const byId = new Map(allMovies.map((m) => [m.id, m]));
-    return vlcGridIds.map((id) => byId.get(id)).filter((m): m is Movie => Boolean(m));
-  }, [allMovies, vlcGridIds]);
+    const result: ResolvedVlcTraySlot[] = [];
+    for (const slot of vlcGridSlots) {
+      const movie = byId.get(slot.movieId);
+      if (movie) {
+        result.push({
+          key: slot.key,
+          movie,
+          startTimeSeconds: slot.startTimeSeconds,
+        });
+      }
+    }
+    return result;
+  }, [allMovies, vlcGridSlots]);
+
+  const vlcGridIds = useMemo(
+    () => resolvedVlcTraySlots.map((s) => s.movie.id),
+    [resolvedVlcTraySlots],
+  );
+
+  const vlcGridMovies = useMemo(() => {
+    const seen = new Set<number>();
+    const list: Movie[] = [];
+    for (const slot of resolvedVlcTraySlots) {
+      if (!seen.has(slot.movie.id)) {
+        seen.add(slot.movie.id);
+        list.push(slot.movie);
+      }
+    }
+    return list;
+  }, [resolvedVlcTraySlots]);
 
   const handleToggleVlcGridMovie = useCallback(
     (movie: Movie) => {
@@ -338,25 +474,29 @@ export default function App() {
         showToast('error', '動画パスが設定されていないため 6 枠に追加できません。');
         return;
       }
-      if (vlcGridIds.includes(movie.id)) {
-        setVlcGridIds((prev) => prev.filter((id) => id !== movie.id));
+      if (vlcGridSlots.some((s) => s.movieId === movie.id)) {
+        setVlcGridSlots((prev) => prev.filter((s) => s.movieId !== movie.id));
         return;
       }
-      if (vlcGridIds.length >= MAX_VLC_GRID_SLOTS) {
+      if (vlcGridSlots.length >= MAX_VLC_GRID_SLOTS) {
         showToast('error', '6 枠すべて埋まっています。トレイから枠を空けてから追加してください。');
         return;
       }
-      setVlcGridIds((prev) => (prev.includes(movie.id) ? prev : [...prev, movie.id]));
+      setVlcTrayIsRandom(false);
+      setVlcGridSlots((prev) => [
+        ...prev,
+        { key: nextTraySlotKey(), movieId: movie.id, startTimeSeconds: null },
+      ]);
     },
-    [showToast, vlcGridIds],
+    [showToast, vlcGridSlots],
   );
 
-  const handleRemoveVlcGridMovie = useCallback((movieId: number) => {
-    setVlcGridIds((prev) => prev.filter((id) => id !== movieId));
+  const handleRemoveVlcGridSlot = useCallback((slotIndex: number) => {
+    setVlcGridSlots((prev) => prev.filter((_, idx) => idx !== slotIndex));
   }, []);
 
-  const handleMoveVlcGridMovie = useCallback((fromIndex: number, toIndex: number) => {
-    setVlcGridIds((prev) => {
+  const handleMoveVlcGridSlot = useCallback((fromIndex: number, toIndex: number) => {
+    setVlcGridSlots((prev) => {
       if (fromIndex < 0 || fromIndex >= prev.length || toIndex < 0 || toIndex >= prev.length) {
         return prev;
       }
@@ -367,64 +507,237 @@ export default function App() {
     });
   }, []);
 
+  const incrementUniqueMoviesAccess = useCallback(
+    (movies: readonly Movie[]) => {
+      const uniqueUids = Array.from(new Set(movies.map((m) => m.uid)));
+      if (uniqueUids.length === 0) {
+        return;
+      }
+      void Promise.allSettled(uniqueUids.map((uid) => movieApi.incrementAccess(uid))).then(
+        (results) => {
+          const updatedById = new Map<number, Movie>();
+          let failedCount = 0;
+          for (const res of results) {
+            if (res.status === 'fulfilled') {
+              updatedById.set(res.value.id, res.value);
+            } else {
+              failedCount += 1;
+            }
+          }
+          if (updatedById.size > 0) {
+            setAllMovies((prev) => prev.map((item) => updatedById.get(item.id) ?? item));
+          }
+          if (failedCount > 0) {
+            showToast('error', `一部の動画（${failedCount} 件）のアクセス回数更新に失敗しました。`);
+          }
+        },
+      );
+    },
+    [showToast],
+  );
+
   const handleLaunchVlcGridTray = useCallback(() => {
-    const playableMovies = vlcGridMovies.filter((m) => Boolean(m.path && m.path.trim().length > 0));
-    const entries = buildVlcMultiMovieGridEntries(playableMovies, vlcGridSkipIntro);
+    const entries: VlcGridEntry[] = [];
+    const launchedMovies: Movie[] = [];
+    for (const slot of resolvedVlcTraySlots) {
+      const movie = slot.movie;
+      if (!movie.path || movie.path.trim().length === 0) {
+        continue;
+      }
+      launchedMovies.push(movie);
+      const startTimeSeconds =
+        slot.startTimeSeconds !== null
+          ? slot.startTimeSeconds
+          : vlcGridSkipIntro && movie.duration != null && movie.duration >= 60
+            ? Math.floor(movie.duration * 0.2)
+            : 0;
+      entries.push(
+        startTimeSeconds > 0
+          ? { filePath: movie.path, startTimeSeconds }
+          : { filePath: movie.path },
+      );
+    }
+
     if (entries.length === 0) {
       showToast('error', '再生できる動画が選択されていません。');
       return;
     }
     window.location.href = buildVlcGridLaunchUrl(entries);
-    showToast(
-      'success',
-      `6画面 VLC 起動リクエストを送信しました（${entries.length} 本 / アクセス回数 +1）`,
-    );
+    if (vlcTrayIsRandom) {
+      showToast(
+        'success',
+        `ランダム ${entries.length} 画面 VLC を起動しました（再生数カウントなし）`,
+      );
+    } else {
+      showToast(
+        'success',
+        `6画面 VLC 起動リクエストを送信しました（${entries.length} 枠 / 重複除き +1）`,
+      );
+      incrementUniqueMoviesAccess(launchedMovies);
+    }
+  }, [incrementUniqueMoviesAccess, resolvedVlcTraySlots, showToast, vlcGridSkipIntro, vlcTrayIsRandom]);
 
-    const uniqueUids = Array.from(new Set(playableMovies.map((m) => m.uid)));
-    void Promise.allSettled(uniqueUids.map((uid) => movieApi.incrementAccess(uid))).then(
-      (results) => {
-        const updatedById = new Map<number, Movie>();
-        let failedCount = 0;
-        for (const res of results) {
-          if (res.status === 'fulfilled') {
-            updatedById.set(res.value.id, res.value);
-          } else {
-            failedCount += 1;
-          }
+  const handleSelectScenarioInView = useCallback(
+    (scenario: VlcScenario) => {
+      const byId = new Map(allMovies.map((m) => [m.id, m]));
+      const byUid = new Map(allMovies.map((m) => [m.uid, m]));
+      const nextSlots: VlcTraySlotState[] = [];
+      for (const slot of scenario.slots.slice(0, MAX_VLC_GRID_SLOTS)) {
+        const movie = byId.get(slot.movieId) ?? byUid.get(slot.uid);
+        if (!movie || !movie.path || movie.path.trim().length === 0) {
+          continue;
         }
-        if (updatedById.size > 0) {
-          setAllMovies((prev) => prev.map((item) => updatedById.get(item.id) ?? item));
+        nextSlots.push({
+          key: nextTraySlotKey(),
+          movieId: movie.id,
+          startTimeSeconds: slot.startTimeSeconds,
+        });
+      }
+
+      if (nextSlots.length === 0) {
+        showToast(
+          'error',
+          `シナリオ「${scenario.name}」の再生可能な動画が見つかりませんでした。`,
+        );
+        return;
+      }
+
+      setPickupActive(false);
+      setRandomGridIds(null);
+      setActiveScenarioId(scenario.id);
+      setSelectedMovieId(null);
+      setPage(0);
+      setVlcTrayIsRandom(false);
+      setVlcGridSlots(nextSlots);
+      setScenarioMenuOpen(false);
+      showToast(
+        'success',
+        `シナリオ「${scenario.name}」（${nextSlots.length} 枠）を表示＆6枠トレイにセットしました。`,
+      );
+    },
+    [allMovies, showToast],
+  );
+
+  const handlePlayVlcScenario = useCallback(
+    (scenario: VlcScenario) => {
+      const byId = new Map(allMovies.map((m) => [m.id, m]));
+      const byUid = new Map(allMovies.map((m) => [m.uid, m]));
+
+      const entries: VlcGridEntry[] = [];
+      const resolvedMovies: Movie[] = [];
+      for (const slot of scenario.slots) {
+        const movie = byId.get(slot.movieId) ?? byUid.get(slot.uid);
+        if (!movie || !movie.path || movie.path.trim().length === 0) {
+          continue;
         }
-        if (failedCount > 0) {
-          showToast('error', `一部の動画（${failedCount} 件）のアクセス回数更新に失敗しました。`);
+        resolvedMovies.push(movie);
+        entries.push(
+          slot.startTimeSeconds > 0
+            ? { filePath: movie.path, startTimeSeconds: slot.startTimeSeconds }
+            : { filePath: movie.path },
+        );
+      }
+
+      if (entries.length === 0) {
+        showToast(
+          'error',
+          `シナリオ「${scenario.name}」の再生可能な動画が見つかりませんでした。`,
+        );
+        return;
+      }
+
+      window.location.href = buildVlcGridLaunchUrl(entries);
+      showToast(
+        'success',
+        `シナリオ「${scenario.name}」を起動しました（${entries.length} 枠 / 重複除き +1）`,
+      );
+      incrementUniqueMoviesAccess(resolvedMovies);
+    },
+    [allMovies, incrementUniqueMoviesAccess, showToast],
+  );
+
+  const handleSaveTrayAsScenario = useCallback(
+    async (name: string): Promise<boolean> => {
+      const slots: VlcScenarioSlot[] = [];
+      for (const slot of resolvedVlcTraySlots.slice(0, MAX_VLC_GRID_SLOTS)) {
+        const movie = slot.movie;
+        if (!movie.path || movie.path.trim().length === 0) {
+          continue;
         }
-      },
-    );
-  }, [showToast, vlcGridMovies, vlcGridSkipIntro]);
+        const startTimeSeconds =
+          slot.startTimeSeconds !== null
+            ? slot.startTimeSeconds
+            : vlcGridSkipIntro && movie.duration != null && movie.duration >= 60
+              ? Math.floor(movie.duration * 0.2)
+              : 0;
+        slots.push({
+          movieId: movie.id,
+          uid: movie.uid,
+          startTimeSeconds,
+        });
+      }
+      if (slots.length === 0) {
+        showToast('error', '保存できる動画がトレイにありません。');
+        return false;
+      }
+      const nextScenario: VlcScenario = {
+        id: '',
+        name,
+        description: '',
+        slots,
+      };
+      try {
+        const saved = await adminApi.updateVlcScenarios([...vlcScenarios, nextScenario]);
+        setVlcScenarios(saved);
+        showToast('success', `シナリオ「${name}」を登録しました（管理画面で開始時間の微調整もできます）。`);
+        return true;
+      } catch (err) {
+        showToast(
+          'error',
+          err instanceof ApiError ? err.message : 'シナリオの保存に失敗しました。',
+        );
+        return false;
+      }
+    },
+    [resolvedVlcTraySlots, showToast, vlcGridSkipIntro, vlcScenarios],
+  );
 
   const handleCloseAllVlc = useCallback(() => {
     window.location.href = buildVlcCloseAllUrl();
   }, []);
 
-  const handleLaunchRandomVlcGrid = useCallback(() => {
-    const candidates = activeMovies.filter((m) => Boolean(m.path && m.path.trim().length > 0));
+  const handleSelectRandomVlcGrid = useCallback(() => {
+    const candidates = allMovies.filter((m) => Boolean(m.path && m.path.trim().length > 0));
     const picked = pickRandomMovies(candidates, MAX_VLC_GRID_SLOTS);
-    const entries = buildVlcMultiMovieGridEntries(picked, vlcGridSkipIntro);
-    if (entries.length === 0) {
+    if (picked.length === 0) {
       showToast('error', '再生できる動画が一覧にありません。');
       return;
     }
-    setVlcGridIds(picked.map((m) => m.id));
-    window.location.href = buildVlcGridLaunchUrl(entries);
+    setFilters(INITIAL_FILTER_STATE);
+    setPickupActive(false);
+    setActiveScenarioId(null);
+    setSelectedMovieId(null);
+    setPage(0);
+    setRandomGridIds(picked.map((m) => m.id));
+    setVlcTrayIsRandom(true);
+    setVlcGridSlots(
+      picked.map((m) => ({
+        key: nextTraySlotKey(),
+        movieId: m.id,
+        startTimeSeconds: null,
+      })),
+    );
     showToast(
       'success',
-      `ランダム ${entries.length} 画面 VLC を起動しました（再生数カウントなし）`,
+      `全動画からランダム ${picked.length} 本を表示＆6枠トレイにセットしました（起動時はカウントなし）`,
     );
-  }, [activeMovies, showToast, vlcGridSkipIntro]);
+  }, [allMovies, showToast]);
 
   const handleToggleDailyPickup = () => {
     const todayKey = formatLocalDateKey();
     setPickupDateKey(todayKey);
+    setActiveScenarioId(null);
+    setRandomGridIds(null);
     setSelectedMovieId(null);
     setPage(0);
     if (pickupActive) {
@@ -574,7 +887,7 @@ export default function App() {
   };
 
   const isFilteringStale = filters !== deferredFilters;
-  const isVlcTrayVisible = showVlc && section === 'videos' && vlcGridMovies.length > 0;
+  const isVlcTrayVisible = showVlc && section === 'videos' && resolvedVlcTraySlots.length > 0;
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -588,6 +901,8 @@ export default function App() {
                 navigateSection('videos');
                 setSelectedMovieId(null);
                 setPickupActive(false);
+                setActiveScenarioId(null);
+                setRandomGridIds(null);
               }}
               className="flex items-center gap-2.5 text-left"
             >
@@ -603,9 +918,13 @@ export default function App() {
                     <>
                       <Database className="h-3 w-3 text-emerald-600" />
                       {initialized
-                        ? pickupActive
-                          ? `今日のピックアップ ${totalElements.toLocaleString()} 件表示（全 ${allMovies.length.toLocaleString()} 件中）`
-                          : `動画 ${allMovies.length.toLocaleString()} 件中 ${totalElements.toLocaleString()} 件表示`
+                        ? activeScenario
+                          ? `シナリオ「${activeScenario.name}」 ${totalElements.toLocaleString()} 件表示`
+                          : isRandomGridView
+                            ? `ランダム 6 画面 ${totalElements.toLocaleString()} 件表示`
+                            : pickupActive
+                              ? `今日のピックアップ ${totalElements.toLocaleString()} 件表示（全 ${allMovies.length.toLocaleString()} 件中）`
+                              : `動画 ${allMovies.length.toLocaleString()} 件中 ${totalElements.toLocaleString()} 件表示`
                         : '全件データを読み込み中...'}
                     </>
                   ) : section === 'images' ? (
@@ -627,6 +946,8 @@ export default function App() {
                   navigateSection('videos');
                   setSelectedMovieId(null);
                   setPickupActive(false);
+                  setActiveScenarioId(null);
+                  setRandomGridIds(null);
                 }}
                 className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                   section === 'videos'
@@ -671,16 +992,132 @@ export default function App() {
                 </button>
 
                 {showVlc && (
-                  <button
-                    type="button"
-                    disabled={!initialized || activeMovies.length === 0}
-                    onClick={handleLaunchRandomVlcGrid}
-                    title="現在の一覧からランダムに 6 本選んで VLC 並列再生（再生数カウントなし）"
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
-                  >
-                    <Shuffle className="h-3.5 w-3.5" />
-                    ランダム 6 画面
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      disabled={!initialized || allMovies.length === 0}
+                      onClick={handleSelectRandomVlcGrid}
+                      title="検索条件をクリアし、全動画からランダムに 6 本選んで一覧表示＆6枠トレイにセット（起動時はカウントなし）"
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition disabled:opacity-50 ${
+                        isRandomGridView
+                          ? 'border-indigo-500 bg-indigo-50 font-semibold text-indigo-700'
+                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      }`}
+                    >
+                      <Shuffle className="h-3.5 w-3.5" />
+                      ランダム 6 画面
+                    </button>
+
+                    <div ref={scenarioMenuRef} className="relative">
+                      <button
+                        type="button"
+                        disabled={!initialized}
+                        onClick={() => setScenarioMenuOpen((prev) => !prev)}
+                        title="登録済みシナリオを選んで一覧表示＆6枠トレイにセット"
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition disabled:opacity-50 ${
+                          scenarioMenuOpen || activeScenario !== null
+                            ? 'border-indigo-500 bg-indigo-50 font-semibold text-indigo-700'
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                        }`}
+                      >
+                        <Clapperboard className="h-3.5 w-3.5" />
+                        シナリオ
+                        {vlcScenarios.length > 0 && (
+                          <span className="rounded-full bg-indigo-100 px-1.5 font-mono text-[10px] font-bold text-indigo-700">
+                            {vlcScenarios.length}
+                          </span>
+                        )}
+                        <ChevronDown className="h-3 w-3" />
+                      </button>
+
+                      {scenarioMenuOpen && (
+                        <div className="anim-modal-panel absolute right-0 z-40 mt-1.5 w-80 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                          <div className="flex items-center justify-between border-b border-slate-100 px-3.5 py-2.5">
+                            <span className="text-xs font-bold text-slate-800">
+                              6 画面シナリオ一覧
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setScenarioMenuOpen(false);
+                                setAdminInitialTab('vlc-scenarios');
+                                navigateSection('admin');
+                              }}
+                              className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800"
+                            >
+                              管理・編集 →
+                            </button>
+                          </div>
+
+                          {vlcScenarios.length === 0 ? (
+                            <div className="px-4 py-6 text-center text-xs text-slate-500">
+                              <p>登録済みのシナリオはまだありません。</p>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setScenarioMenuOpen(false);
+                                  setAdminInitialTab('vlc-scenarios');
+                                  navigateSection('admin');
+                                }}
+                                className="mt-2 inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                              >
+                                管理画面で作成する
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
+                              {vlcScenarios.map((scenario) => {
+                                const isCurrent = activeScenarioId === scenario.id;
+                                return (
+                                  <button
+                                    key={scenario.id}
+                                    type="button"
+                                    onClick={() => handleSelectScenarioInView(scenario)}
+                                    className={`flex w-full items-start justify-between gap-2 px-3.5 py-2.5 text-left transition ${
+                                      isCurrent ? 'bg-indigo-50' : 'hover:bg-indigo-50/70'
+                                    }`}
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="truncate text-xs font-bold text-slate-900">
+                                          {scenario.name}
+                                        </span>
+                                        <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.2 font-mono text-[10px] font-semibold text-slate-600">
+                                          {scenario.slots.length}枠
+                                        </span>
+                                      </div>
+                                      {scenario.description && (
+                                        <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                                          {scenario.description}
+                                        </p>
+                                      )}
+                                      <p className="mt-1 truncate font-mono text-[10px] text-indigo-600">
+                                        {scenario.slots
+                                          .map(
+                                            (s, idx) =>
+                                              `#${idx + 1} ${formatScenarioTime(s.startTimeSeconds)}`,
+                                          )
+                                          .join(' / ')}
+                                      </p>
+                                    </div>
+                                    <span
+                                      className={`mt-0.5 inline-flex shrink-0 items-center gap-0.5 rounded-md px-2 py-1 text-[10px] font-semibold ${
+                                        isCurrent
+                                          ? 'bg-indigo-600 text-white'
+                                          : 'border border-indigo-200 bg-indigo-50 text-indigo-700'
+                                      }`}
+                                    >
+                                      {isCurrent ? '選択中' : '表示'}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </>
                 )}
 
                 <button
@@ -731,7 +1168,10 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => navigateSection('admin')}
+              onClick={() => {
+                setAdminInitialTab('movie-ingest');
+                navigateSection('admin');
+              }}
               title="管理者メニュー"
               className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
                 section === 'admin'
@@ -764,10 +1204,17 @@ export default function App() {
         ) : section === 'admin' ? (
           <div key="section-admin" className="anim-view-enter">
             <AdminView
+              allMovies={allMovies}
+              trayMovies={vlcGridMovies}
+              traySkipIntro={vlcGridSkipIntro}
+              vlcScenarios={vlcScenarios}
+              initialTab={adminInitialTab}
               onBackToVideos={() => navigateSection('videos')}
               onNotify={showToast}
               onRefreshMovies={() => void loadAllMovies(false)}
               onSearchPresetsUpdated={(next) => setSearchPresets(next)}
+              onVlcScenariosUpdated={(next) => setVlcScenarios(next)}
+              onPlayVlcScenario={handlePlayVlcScenario}
               currentTheme={uiTheme}
               currentAnimation={uiAnimation}
               onAppearanceChanged={handleAppearanceChanged}
@@ -811,7 +1258,108 @@ export default function App() {
           />
         ) : (
           <>
-            {pickupActive ? (
+            {activeScenario ? (
+              <div className="anim-view-enter flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-300 bg-indigo-50/60 px-4 py-3.5 shadow-xs">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
+                    <Clapperboard className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-sm font-bold text-slate-900">
+                        シナリオ: {activeScenario.name}
+                      </h2>
+                      <span className="rounded-full border border-indigo-200 bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-indigo-700">
+                        {activeScenario.slots.length} 枠セット済み
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600">
+                      {activeScenario.description
+                        ? `${activeScenario.description} — `
+                        : ''}
+                      画面下の 6 枠トレイから指定時刻で「6画面 VLC 起動」できます。
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleLaunchVlcGridTray}
+                    className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                  >
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                    6画面 VLC 起動
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdminInitialTab('vlc-scenarios');
+                      navigateSection('admin');
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50"
+                  >
+                    管理画面で編集
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveScenarioId(null)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    通常一覧に戻る
+                  </button>
+                </div>
+              </div>
+            ) : isRandomGridView ? (
+              <div className="anim-view-enter flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-300 bg-indigo-50/60 px-4 py-3.5 shadow-xs">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
+                    <Shuffle className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-sm font-bold text-slate-900">
+                        ランダム 6 画面ピックアップ（{randomGridMovies.length} 本）
+                      </h2>
+                      <span className="rounded-full border border-indigo-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
+                        起動時カウントなし
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600">
+                      画面下の 6 枠トレイにセット済みです。確認してから「6画面 VLC 起動」や「別の 6 本を引き直す」ができます。
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleLaunchVlcGridTray}
+                    className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                  >
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                    6画面 VLC 起動
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSelectRandomVlcGrid}
+                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+                  >
+                    <Shuffle className="h-3.5 w-3.5" />
+                    別の 6 本を引き直す
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRandomGridIds(null)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    通常一覧に戻る
+                  </button>
+                </div>
+              </div>
+            ) : pickupActive ? (
               <div className="anim-view-enter flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50/70 px-4 py-3.5 shadow-xs">
                 <div className="flex items-center gap-2.5">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-xs">
@@ -879,7 +1427,7 @@ export default function App() {
               />
             )}
 
-            {(loadError || (!pickupActive && rangeError)) && (
+            {(loadError || (!isSpecialList && rangeError)) && (
               <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
                 <AlertCircle className="h-4 w-4 shrink-0" />
                 <span>{loadError ?? rangeError}</span>
@@ -891,13 +1439,13 @@ export default function App() {
                 <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
                 全動画データを DB から読み込み中...
               </div>
-            ) : totalElements === 0 && (pickupActive || !rangeError) ? (
+            ) : totalElements === 0 && (isSpecialList || !rangeError) ? (
               <div className="rounded-xl border border-slate-200 bg-white py-16 text-center text-sm text-slate-500">
                 条件に一致する動画が見つかりませんでした。検索条件を変更してお試しください。
               </div>
             ) : totalElements > 0 ? (
               <>
-                {!pickupActive && (
+                {!isSpecialList && (
                   <Pagination
                     page={safePage}
                     size={pageSize}
@@ -908,7 +1456,7 @@ export default function App() {
                   />
                 )}
 
-                <div className={!pickupActive && isFilteringStale ? 'opacity-70 transition-opacity' : ''}>
+                <div className={!isSpecialList && isFilteringStale ? 'opacity-70 transition-opacity' : ''}>
                   {viewMode === 'table' ? (
                     <MovieTable
                       movies={pagedMovies}
@@ -933,9 +1481,13 @@ export default function App() {
                   ) : (
                     <MovieCards
                       key={
-                        pickupActive
-                          ? `pickup-${pickupDateKey}-${pickupReroll}`
-                          : `cards-p${safePage}-s${pageSize}-${sortField}-${sortDirection}`
+                        activeScenario
+                          ? `scenario-${activeScenario.id}`
+                          : isRandomGridView
+                            ? `random-${randomGridIds?.join('-') ?? ''}`
+                            : pickupActive
+                              ? `pickup-${pickupDateKey}-${pickupReroll}`
+                              : `cards-p${safePage}-s${pageSize}-${sortField}-${sortDirection}`
                       }
                       movies={pagedMovies}
                       busyUid={busyUid}
@@ -952,7 +1504,7 @@ export default function App() {
                   )}
                 </div>
 
-                {!pickupActive && (
+                {!isSpecialList && (
                   <Pagination
                     page={safePage}
                     size={pageSize}
@@ -994,15 +1546,20 @@ export default function App() {
       {/* Bottom 6-slot VLC Multi-Movie Tray (PC only) */}
       {isVlcTrayVisible && (
         <VlcGridTray
-          selectedMovies={vlcGridMovies}
+          slots={resolvedVlcTraySlots}
           skipIntro={vlcGridSkipIntro}
+          skipAccessCount={vlcTrayIsRandom}
           onToggleSkipIntro={() => setVlcGridSkipIntro((prev) => !prev)}
           onSelectMovie={(movie) => setSelectedMovieId(movie.id)}
-          onRemoveMovie={handleRemoveVlcGridMovie}
-          onMoveMovie={handleMoveVlcGridMovie}
-          onClearAll={() => setVlcGridIds([])}
+          onRemoveSlot={handleRemoveVlcGridSlot}
+          onMoveSlot={handleMoveVlcGridSlot}
+          onClearAll={() => {
+            setVlcGridSlots([]);
+            setVlcTrayIsRandom(false);
+          }}
           onLaunchGrid={handleLaunchVlcGridTray}
           onCloseAllVlc={handleCloseAllVlc}
+          onSaveAsScenario={handleSaveTrayAsScenario}
         />
       )}
 

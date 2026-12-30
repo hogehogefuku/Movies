@@ -15,6 +15,7 @@ import type {
 } from '../types/admin';
 import type { ProblemDetail, SearchPreset } from '../types/movie';
 import type { UiAnimationLevel, UiThemeId } from '../types/theme';
+import type { VlcScenario } from '../types/vlcScenario';
 import { ApiError } from './movieApi';
 
 const DEFAULT_API_BASE = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080').replace(
@@ -203,6 +204,18 @@ export const adminApi = {
     return requestJson<{ theme: string; animation?: string }>(
       '/api/v1/admin/ui-theme',
       { method: 'PUT', body: JSON.stringify(animation ? { theme, animation } : { theme }) },
+      baseUrl,
+    );
+  },
+
+  getVlcScenarios(baseUrl?: string): Promise<VlcScenario[]> {
+    return requestJson<VlcScenario[]>('/api/v1/vlc-scenarios', { method: 'GET' }, baseUrl);
+  },
+
+  updateVlcScenarios(items: VlcScenario[], baseUrl?: string): Promise<VlcScenario[]> {
+    return requestJson<VlcScenario[]>(
+      '/api/v1/admin/vlc-scenarios',
+      { method: 'PUT', body: JSON.stringify({ items }) },
       baseUrl,
     );
   },
