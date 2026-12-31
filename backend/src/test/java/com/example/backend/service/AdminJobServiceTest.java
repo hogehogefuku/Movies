@@ -49,6 +49,7 @@ class AdminJobServiceTest {
 
         assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(running.type()).isEqualTo("demo-job");
+        assertThat(running.logs()).anyMatch(l -> l.contains("ジョブを開始しました: デモジョブ"));
 
         assertThatThrownBy(() -> service.submit("demo-job", "重複ジョブ", ctx -> Map.of()))
                 .isInstanceOf(ConflictException.class);

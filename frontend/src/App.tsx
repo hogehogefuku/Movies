@@ -11,10 +11,13 @@ import {
   Play,
   RefreshCw,
   RotateCcw,
+  Search,
   Settings,
   Shuffle,
   Sparkles,
+  Star,
   Table as TableIcon,
+  Tag,
   X,
 } from 'lucide-react';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
@@ -58,7 +61,7 @@ import {
   type UiAppearanceSettings,
   type UiThemeId,
 } from './types/theme';
-import type { VlcScenario, VlcScenarioSlot } from './types/vlcScenario';
+import type { VlcScenario, VlcScenarioSlot, VlcScenarioSortMode } from './types/vlcScenario';
 import {
   DAILY_PICKUP_COUNT,
   formatDisplayDateKey,
@@ -75,7 +78,14 @@ import {
   type VlcGridEntry,
 } from './utils/format';
 import { filterAndSortMovies } from './utils/movieFilter';
-import { formatScenarioTime } from './utils/vlcScenario';
+import {
+  collectDistinctScenarioTags,
+  filterAndSortScenarios,
+  formatScenarioTime,
+  normalizeScenario,
+  readScenarioLastUsedMap,
+  recordScenarioUsed,
+} from './utils/vlcScenario';
 
 type ViewMode = 'table' | 'card';
 type AppSection = 'videos' | 'images' | 'admin';
@@ -152,7 +162,15 @@ export default function App() {
   const [searchPresets, setSearchPresets] = useState<SearchPreset[]>([]);
   const [vlcScenarios, setVlcScenarios] = useState<VlcScenario[]>([]);
   const [scenarioMenuOpen, setScenarioMenuOpen] = useState(false);
+  const [scenarioSearchQuery, setScenarioSearchQuery] = useState('');
+  const [scenarioSelectedTag, setScenarioSelectedTag] = useState('');
+  const [scenarioSortMode, setScenarioSortMode] = useState<VlcScenarioSortMode>('order');
+  const [scenarioLastUsedMap, setScenarioLastUsedMap] = useState<Record<string, number>>(() =>
+    readScenarioLastUsedMap(),
+  );
+  const [scenarioPinBusyId, setScenarioPinBusyId] = useState<string | null>(null);
   const scenarioMenuRef = useRef<HTMLDivElement>(null);
+  const scenarioSearchInputRef = useRef<HTMLInputElement>(null);
   const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>('movie-ingest');
   const [uiTheme, setUiTheme] = useState<UiThemeId>(() => readCachedUiTheme());
   const [uiAnimation, setUiAnimation] = useState<UiAnimationLevel>(() => readCachedUiAnimation());
@@ -273,7 +291,7 @@ export default function App() {
       .getVlcScenarios()
       .then((items) => {
         if (active && Array.isArray(items)) {
-          setVlcScenarios(items);
+          setVlcScenarios(items.map(normalizeScenario));
         }
       })
       .catch(() => {
@@ -284,11 +302,14 @@ export default function App() {
     };
   }, []);
 
-  // Close scenario dropdown on outside click or Escape
+  // Close scenario dropdown on outside click or Escape & focus search box on open
   useEffect(() => {
     if (!scenarioMenuOpen) {
       return;
     }
+    const focusTimer = window.setTimeout(() => {
+      scenarioSearchInputRef.current?.focus();
+    }, 0);
     const handleClickOutside = (e: MouseEvent) => {
       if (scenarioMenuRef.current && !scenarioMenuRef.current.contains(e.target as Node)) {
         setScenarioMenuOpen(false);
@@ -302,6 +323,7 @@ export default function App() {
     document.addEventListener('mousedown', handleClickOutside);
     window.addEventListener('keydown', handleKeyDown);
     return () => {
+      window.clearTimeout(focusTimer);
       document.removeEventListener('mousedown', handleClickOutside);
       window.removeEventListener('keydown', handleKeyDown);
     };
@@ -362,6 +384,52 @@ export default function App() {
   const activeScenario = useMemo(
     () => (activeScenarioId ? vlcScenarios.find((s) => s.id === activeScenarioId) ?? null : null),
     [activeScenarioId, vlcScenarios],
+  );
+
+  const scenarioTagSummary = useMemo(
+    () => collectDistinctScenarioTags(vlcScenarios),
+    [vlcScenarios],
+  );
+
+  const effectiveScenarioTag = useMemo(
+    () =>
+      scenarioTagSummary.some((item) => item.tag === scenarioSelectedTag)
+        ? scenarioSelectedTag
+        : '',
+    [scenarioSelectedTag, scenarioTagSummary],
+  );
+
+  const movieLookup = useMemo(
+    () => ({
+      byId: new Map(allMovies.map((m) => [m.id, m])),
+      byUid: new Map(allMovies.map((m) => [m.uid, m])),
+    }),
+    [allMovies],
+  );
+
+  const visibleHeaderScenarios = useMemo(
+    () =>
+      filterAndSortScenarios(vlcScenarios, {
+        selectedTag: effectiveScenarioTag,
+        query: scenarioSearchQuery,
+        sortMode: scenarioSortMode,
+        lastUsedMap: scenarioLastUsedMap,
+        getExtraSearchText: (scenario) =>
+          scenario.slots
+            .map((slot) => {
+              const m = movieLookup.byId.get(slot.movieId) ?? movieLookup.byUid.get(slot.uid);
+              return m ? `${m.title} ${m.keywords ?? ''}` : '';
+            })
+            .join(' '),
+      }),
+    [
+      effectiveScenarioTag,
+      movieLookup,
+      scenarioLastUsedMap,
+      scenarioSearchQuery,
+      scenarioSortMode,
+      vlcScenarios,
+    ],
   );
 
   const scenarioMovies = useMemo(() => {
@@ -609,6 +677,7 @@ export default function App() {
       setPage(0);
       setVlcTrayIsRandom(false);
       setVlcGridSlots(nextSlots);
+      setScenarioLastUsedMap((prev) => recordScenarioUsed(prev, scenario.id));
       setScenarioMenuOpen(false);
       showToast(
         'success',
@@ -647,6 +716,7 @@ export default function App() {
       }
 
       window.location.href = buildVlcGridLaunchUrl(entries);
+      setScenarioLastUsedMap((prev) => recordScenarioUsed(prev, scenario.id));
       showToast(
         'success',
         `シナリオ「${scenario.name}」を起動しました（${entries.length} 枠 / 重複除き +1）`,
@@ -684,11 +754,13 @@ export default function App() {
         id: '',
         name,
         description: '',
+        tags: [],
+        pinned: false,
         slots,
       };
       try {
         const saved = await adminApi.updateVlcScenarios([...vlcScenarios, nextScenario]);
-        setVlcScenarios(saved);
+        setVlcScenarios(saved.map(normalizeScenario));
         showToast('success', `シナリオ「${name}」を登録しました（管理画面で開始時間の微調整もできます）。`);
         return true;
       } catch (err) {
@@ -700,6 +772,37 @@ export default function App() {
       }
     },
     [resolvedVlcTraySlots, showToast, vlcGridSkipIntro, vlcScenarios],
+  );
+
+  const handleToggleScenarioPin = useCallback(
+    async (scenario: VlcScenario) => {
+      if (scenarioPinBusyId !== null) {
+        return;
+      }
+      const nextPinned = !scenario.pinned;
+      const nextList = vlcScenarios.map((item) =>
+        item.id === scenario.id ? { ...item, pinned: nextPinned } : item,
+      );
+      setScenarioPinBusyId(scenario.id);
+      try {
+        const saved = await adminApi.updateVlcScenarios(nextList);
+        setVlcScenarios(saved.map(normalizeScenario));
+        showToast(
+          'success',
+          nextPinned
+            ? `シナリオ「${scenario.name}」をピン留めしました。`
+            : `シナリオ「${scenario.name}」のピン留めを解除しました。`,
+        );
+      } catch (err) {
+        showToast(
+          'error',
+          err instanceof ApiError ? err.message : 'ピン留めの更新に失敗しました。',
+        );
+      } finally {
+        setScenarioPinBusyId(null);
+      }
+    },
+    [scenarioPinBusyId, showToast, vlcScenarios],
   );
 
   const handleCloseAllVlc = useCallback(() => {
@@ -1031,7 +1134,7 @@ export default function App() {
                       </button>
 
                       {scenarioMenuOpen && (
-                        <div className="anim-modal-panel absolute right-0 z-40 mt-1.5 w-80 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                        <div className="anim-modal-panel absolute right-0 z-40 mt-1.5 w-96 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
                           <div className="flex items-center justify-between border-b border-slate-100 px-3.5 py-2.5">
                             <span className="text-xs font-bold text-slate-800">
                               6 画面シナリオ一覧
@@ -1065,54 +1168,216 @@ export default function App() {
                               </button>
                             </div>
                           ) : (
-                            <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
-                              {vlcScenarios.map((scenario) => {
-                                const isCurrent = activeScenarioId === scenario.id;
-                                return (
-                                  <button
-                                    key={scenario.id}
-                                    type="button"
-                                    onClick={() => handleSelectScenarioInView(scenario)}
-                                    className={`flex w-full items-start justify-between gap-2 px-3.5 py-2.5 text-left transition ${
-                                      isCurrent ? 'bg-indigo-50' : 'hover:bg-indigo-50/70'
-                                    }`}
-                                  >
-                                    <div className="min-w-0 flex-1">
-                                      <div className="flex items-center gap-1.5">
-                                        <span className="truncate text-xs font-bold text-slate-900">
-                                          {scenario.name}
-                                        </span>
-                                        <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.2 font-mono text-[10px] font-semibold text-slate-600">
-                                          {scenario.slots.length}枠
-                                        </span>
-                                      </div>
-                                      {scenario.description && (
-                                        <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                                          {scenario.description}
-                                        </p>
-                                      )}
-                                      <p className="mt-1 truncate font-mono text-[10px] text-indigo-600">
-                                        {scenario.slots
-                                          .map(
-                                            (s, idx) =>
-                                              `#${idx + 1} ${formatScenarioTime(s.startTimeSeconds)}`,
-                                          )
-                                          .join(' / ')}
-                                      </p>
-                                    </div>
-                                    <span
-                                      className={`mt-0.5 inline-flex shrink-0 items-center gap-0.5 rounded-md px-2 py-1 text-[10px] font-semibold ${
-                                        isCurrent
+                            <>
+                              {/* Search, Sort & Tag Filter Toolbar */}
+                              <div className="space-y-2 border-b border-slate-100 bg-slate-50/80 px-3 py-2">
+                                <div className="relative">
+                                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                                  <input
+                                    ref={scenarioSearchInputRef}
+                                    type="text"
+                                    value={scenarioSearchQuery}
+                                    onChange={(e) => setScenarioSearchQuery(e.target.value)}
+                                    placeholder="シナリオ名・タグ・動画タイトルで検索..."
+                                    aria-label="シナリオを検索"
+                                    className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pr-7 pl-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+                                  />
+                                  {scenarioSearchQuery && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setScenarioSearchQuery('');
+                                        scenarioSearchInputRef.current?.focus();
+                                      }}
+                                      aria-label="検索をクリア"
+                                      className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                                    >
+                                      <X className="h-3 w-3" />
+                                    </button>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[10px] font-semibold text-slate-500">
+                                    並び替え（★優先）
+                                    {(scenarioSearchQuery.trim() || effectiveScenarioTag) && (
+                                      <span className="ml-1.5 font-mono text-indigo-600">
+                                        {visibleHeaderScenarios.length}/{vlcScenarios.length}件
+                                      </span>
+                                    )}
+                                  </span>
+                                  <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5">
+                                    {(
+                                      [
+                                        ['order', '登録順'],
+                                        ['name', '名前順'],
+                                        ['recent', '最近順'],
+                                      ] as const
+                                    ).map(([mode, label]) => (
+                                      <button
+                                        key={mode}
+                                        type="button"
+                                        onClick={() => setScenarioSortMode(mode)}
+                                        className={`rounded px-2 py-0.5 text-[10px] font-semibold transition ${
+                                          scenarioSortMode === mode
+                                            ? 'bg-indigo-600 text-white'
+                                            : 'text-slate-600 hover:bg-slate-100'
+                                        }`}
+                                      >
+                                        {label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                {scenarioTagSummary.length > 0 && (
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    <Tag className="h-3 w-3 shrink-0 text-slate-400" />
+                                    <button
+                                      type="button"
+                                      onClick={() => setScenarioSelectedTag('')}
+                                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold transition ${
+                                        effectiveScenarioTag === ''
                                           ? 'bg-indigo-600 text-white'
-                                          : 'border border-indigo-200 bg-indigo-50 text-indigo-700'
+                                          : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
                                       }`}
                                     >
-                                      {isCurrent ? '選択中' : '表示'}
-                                    </span>
-                                  </button>
-                                );
-                              })}
-                            </div>
+                                      すべて ({vlcScenarios.length})
+                                    </button>
+                                    {scenarioTagSummary.map(({ tag, count }) => (
+                                      <button
+                                        key={tag}
+                                        type="button"
+                                        onClick={() =>
+                                          setScenarioSelectedTag((prev) =>
+                                            prev === tag ? '' : tag,
+                                          )
+                                        }
+                                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold transition ${
+                                          effectiveScenarioTag === tag
+                                            ? 'bg-indigo-600 text-white'
+                                            : 'border border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:text-indigo-700'
+                                        }`}
+                                      >
+                                        {tag} ({count})
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
+                                {visibleHeaderScenarios.length === 0 ? (
+                                  <div className="space-y-2 px-4 py-6 text-center text-xs text-slate-500">
+                                    <p>条件に一致するシナリオがありません。</p>
+                                    {(scenarioSearchQuery.trim() || effectiveScenarioTag) && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setScenarioSearchQuery('');
+                                          setScenarioSelectedTag('');
+                                          scenarioSearchInputRef.current?.focus();
+                                        }}
+                                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                                      >
+                                        絞り込みを解除
+                                      </button>
+                                    )}
+                                  </div>
+                                ) : (
+                                  visibleHeaderScenarios.map((scenario) => {
+                                    const isCurrent = activeScenarioId === scenario.id;
+                                    const isPinBusy = scenarioPinBusyId === scenario.id;
+                                    return (
+                                      <div
+                                        key={scenario.id}
+                                        className={`flex items-start gap-1.5 px-2.5 py-2 transition ${
+                                          isCurrent ? 'bg-indigo-50' : 'hover:bg-indigo-50/70'
+                                        }`}
+                                      >
+                                        <button
+                                          type="button"
+                                          disabled={scenarioPinBusyId !== null}
+                                          onClick={() => void handleToggleScenarioPin(scenario)}
+                                          title={
+                                            scenario.pinned
+                                              ? 'ピン留めを解除'
+                                              : 'お気に入りピン留め（常に先頭表示）'
+                                          }
+                                          aria-label={
+                                            scenario.pinned
+                                              ? `${scenario.name} のピン留めを解除`
+                                              : `${scenario.name} をピン留め`
+                                          }
+                                          className={`mt-0.5 shrink-0 rounded-md p-1 transition disabled:opacity-40 ${
+                                            scenario.pinned
+                                              ? 'text-amber-500 hover:bg-amber-50'
+                                              : 'text-slate-300 hover:bg-slate-100 hover:text-amber-500'
+                                          }`}
+                                        >
+                                          <Star
+                                            className={`h-3.5 w-3.5 ${
+                                              scenario.pinned ? 'fill-amber-400' : ''
+                                            } ${isPinBusy ? 'animate-pulse' : ''}`}
+                                          />
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          onClick={() => handleSelectScenarioInView(scenario)}
+                                          className="flex min-w-0 flex-1 items-start justify-between gap-2 text-left"
+                                        >
+                                          <div className="min-w-0 flex-1">
+                                            <div className="flex items-center gap-1.5">
+                                              <span className="truncate text-xs font-bold text-slate-900">
+                                                {scenario.name}
+                                              </span>
+                                              <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.2 font-mono text-[10px] font-semibold text-slate-600">
+                                                {scenario.slots.length}枠
+                                              </span>
+                                            </div>
+                                            {scenario.tags.length > 0 && (
+                                              <div className="mt-1 flex flex-wrap gap-1">
+                                                {scenario.tags.map((tag) => (
+                                                  <span
+                                                    key={tag}
+                                                    className="rounded bg-indigo-50 px-1.5 py-0.2 text-[9px] font-semibold text-indigo-700"
+                                                  >
+                                                    #{tag}
+                                                  </span>
+                                                ))}
+                                              </div>
+                                            )}
+                                            {scenario.description && (
+                                              <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                                                {scenario.description}
+                                              </p>
+                                            )}
+                                            <p className="mt-1 truncate font-mono text-[10px] text-indigo-600">
+                                              {scenario.slots
+                                                .map(
+                                                  (s, idx) =>
+                                                    `#${idx + 1} ${formatScenarioTime(s.startTimeSeconds)}`,
+                                                )
+                                                .join(' / ')}
+                                            </p>
+                                          </div>
+                                          <span
+                                            className={`mt-0.5 inline-flex shrink-0 items-center gap-0.5 rounded-md px-2 py-1 text-[10px] font-semibold ${
+                                              isCurrent
+                                                ? 'bg-indigo-600 text-white'
+                                                : 'border border-indigo-200 bg-indigo-50 text-indigo-700'
+                                            }`}
+                                          >
+                                            {isCurrent ? '選択中' : '表示'}
+                                          </span>
+                                        </button>
+                                      </div>
+                                    );
+                                  })
+                                )}
+                              </div>
+                            </>
                           )}
                         </div>
                       )}
@@ -1208,12 +1473,13 @@ export default function App() {
               trayMovies={vlcGridMovies}
               traySkipIntro={vlcGridSkipIntro}
               vlcScenarios={vlcScenarios}
+              scenarioLastUsedMap={scenarioLastUsedMap}
               initialTab={adminInitialTab}
               onBackToVideos={() => navigateSection('videos')}
               onNotify={showToast}
               onRefreshMovies={() => void loadAllMovies(false)}
               onSearchPresetsUpdated={(next) => setSearchPresets(next)}
-              onVlcScenariosUpdated={(next) => setVlcScenarios(next)}
+              onVlcScenariosUpdated={(next) => setVlcScenarios(next.map(normalizeScenario))}
               onPlayVlcScenario={handlePlayVlcScenario}
               currentTheme={uiTheme}
               currentAnimation={uiAnimation}

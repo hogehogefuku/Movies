@@ -621,11 +621,15 @@ class MovieApiIntegrationTest {
                                     .content(
                                             "{\"items\":[{\"id\":\"sc-1\",\"name\":\"名シーン6選\","
                                                     + "\"description\":\"お気に入り\","
+                                                    + "\"tags\":[\"推し\",\"見比べ\"],"
+                                                    + "\"pinned\":true,"
                                                     + "\"slots\":[{\"movieId\":1,\"uid\":\"uid-1\","
                                                     + "\"startTimeSeconds\":120}]}]}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.length()").value(1))
                     .andExpect(jsonPath("$[0].name").value("名シーン6選"))
+                    .andExpect(jsonPath("$[0].tags[0]").value("推し"))
+                    .andExpect(jsonPath("$[0].pinned").value(true))
                     .andExpect(jsonPath("$[0].slots[0].startTimeSeconds").value(120));
 
             mockMvc.perform(get("/api/v1/vlc-scenarios"))

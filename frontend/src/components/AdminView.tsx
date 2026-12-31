@@ -50,6 +50,7 @@ interface AdminViewProps {
   trayMovies: Movie[];
   traySkipIntro: boolean;
   vlcScenarios: VlcScenario[];
+  scenarioLastUsedMap: Record<string, number>;
   initialTab?: AdminTab;
   onBackToVideos: () => void;
   onNotify: (type: 'success' | 'error', message: string) => void;
@@ -112,6 +113,7 @@ export function AdminView({
   trayMovies,
   traySkipIntro,
   vlcScenarios,
+  scenarioLastUsedMap,
   initialTab = 'movie-ingest',
   onBackToVideos,
   onNotify,
@@ -137,6 +139,7 @@ export function AdminView({
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [startingAction, setStartingAction] = useState<string | null>(null);
   const prevJobStatusRef = useRef<Record<string, AdminJob['status']>>({});
+  const jobsVersionRef = useRef(0);
 
   // Movie DB register form (Phase 2)
   const [movieRegMode, setMovieRegMode] = useState<MovieRegisterMode>('unregistered');
@@ -177,16 +180,29 @@ export function AdminView({
   const loadStatusAndJobs = useCallback(async () => {
     setStatusLoading(true);
     setStatusError(null);
-    try {
-      const [nextStatus, nextJobs] = await Promise.all([
-        adminApi.getStatus(),
-        adminApi.listJobs(),
-      ]);
+    const jobsVersion = ++jobsVersionRef.current;
+
+    const jobsPromise = adminApi
+      .listJobs()
+      .then((nextJobs) => {
+        if (jobsVersion !== jobsVersionRef.current) {
+          return;
+        }
+        for (const job of nextJobs) {
+          prevJobStatusRef.current[job.jobId] = job.status;
+        }
+        setJobs(nextJobs);
+        if (nextJobs.length > 0) {
+          setSelectedJobId((prev) => prev ?? nextJobs[0].jobId);
+        }
+      });
+
+    const statusPromise = adminApi.getStatus().then((nextStatus) => {
       setStatus(nextStatus);
-      setJobs(nextJobs);
-      if (nextJobs.length > 0) {
-        setSelectedJobId((prev) => prev ?? nextJobs[0].jobId);
-      }
+    });
+
+    try {
+      await Promise.all([statusPromise, jobsPromise]);
     } catch (err) {
       setStatusError(
         err instanceof ApiError ? err.message : '管理ステータスの取得に失敗しました。',
@@ -210,9 +226,13 @@ export function AdminView({
       return;
     }
     const timer = window.setInterval(() => {
+      const pollVersion = ++jobsVersionRef.current;
       void adminApi
         .listJobs()
         .then((nextJobs) => {
+          if (pollVersion !== jobsVersionRef.current) {
+            return;
+          }
           setJobs(nextJobs);
           let anyFinished = false;
           let movieDataChanged = false;
@@ -268,6 +288,7 @@ export function AdminView({
   }, [hasRunningJob, onNotify, onRefreshMovies]);
 
   const registerJob = useCallback((job: AdminJob) => {
+    jobsVersionRef.current += 1;
     prevJobStatusRef.current[job.jobId] = job.status;
     setJobs((prev) => [job, ...prev.filter((item) => item.jobId !== job.jobId)]);
     setSelectedJobId(job.jobId);
@@ -372,7 +393,9 @@ export function AdminView({
       setThumbDiff(diff);
       onNotify(
         'success',
-        `サムネイルチェック完了（一致 ${diff.matchedCount} / 不足 ${diff.missingCount} / ゴミ ${diff.orphanedCount}）`,
+        `サムネイルチェック完了（一致 ${diff.matchedCount} / 不足 ${diff.missingCount}${
+          diff.excludedCount > 0 ? ` / 自動除外 ${diff.excludedCount}` : ''
+        } / ゴミ ${diff.orphanedCount}）`,
       );
     } catch (err) {
       onNotify(
@@ -1224,7 +1247,8 @@ export function AdminView({
             </div>
             <p className="mt-2 text-xs text-slate-600">
               <code>movieinfo</code> とサムネイルフォルダの <code>.jpg</code>{' '}
-              を突き合わせ、画像不足・DB 未登録のゴミ画像を検出します。
+              を突き合わせ、画像不足・DB
+              未登録のゴミ画像を検出します（自動除外リストの動画は画像不足から除外されます）。
             </p>
 
             {thumbDiff && (
@@ -1249,6 +1273,16 @@ export function AdminView({
                     </div>
                   </div>
                 </div>
+
+                {thumbDiff.excludedCount > 0 && (
+                  <p className="text-[11px] text-slate-500">
+                    ※ 自動除外リスト（サムネイル生成失敗）の{' '}
+                    <span className="font-semibold text-slate-700">
+                      {thumbDiff.excludedCount.toLocaleString()} 件
+                    </span>{' '}
+                    は「画像不足」から除外しています。
+                  </p>
+                )}
 
                 {thumbDiff.missingCount > 0 && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/70 p-3">
@@ -1497,6 +1531,7 @@ export function AdminView({
             trayMovies={trayMovies}
             traySkipIntro={traySkipIntro}
             scenarios={vlcScenarios}
+            lastUsedMap={scenarioLastUsedMap}
             onScenariosUpdated={onVlcScenariosUpdated}
             onPlayScenario={onPlayVlcScenario}
             onNotify={onNotify}
@@ -1580,7 +1615,10 @@ export function AdminView({
             </div>
           )}
 
-          <div className="mt-3 max-h-56 overflow-y-auto rounded-lg bg-slate-900 p-3 font-mono text-[11px] leading-relaxed text-slate-100">
+          <div
+            key={selectedJob.jobId}
+            className="mt-3 max-h-56 overflow-y-auto rounded-lg bg-slate-900 p-3 font-mono text-[11px] leading-relaxed text-slate-100"
+          >
             {selectedJob.logs.length === 0 ? (
               <div className="text-slate-400">ログ待機中...</div>
             ) : (

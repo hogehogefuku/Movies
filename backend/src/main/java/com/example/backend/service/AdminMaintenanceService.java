@@ -82,6 +82,7 @@ public class AdminMaintenanceService {
     private final MovieStatsRepository movieStatsRepository;
     private final PictureInfoRepository pictureInfoRepository;
     private final PictureStatsRepository pictureStatsRepository;
+    private final ThumbnailFailureService thumbnailFailureService;
     private final MovieStreamService movieStreamService;
     private final MediaProperties mediaProperties;
     private final TransactionTemplate transactionTemplate;
@@ -95,6 +96,7 @@ public class AdminMaintenanceService {
             MovieStatsRepository movieStatsRepository,
             PictureInfoRepository pictureInfoRepository,
             PictureStatsRepository pictureStatsRepository,
+            ThumbnailFailureService thumbnailFailureService,
             MovieStreamService movieStreamService,
             MediaProperties mediaProperties,
             TransactionTemplate transactionTemplate,
@@ -104,6 +106,7 @@ public class AdminMaintenanceService {
         this.movieStatsRepository = movieStatsRepository;
         this.pictureInfoRepository = pictureInfoRepository;
         this.pictureStatsRepository = pictureStatsRepository;
+        this.thumbnailFailureService = thumbnailFailureService;
         this.movieStreamService = movieStreamService;
         this.mediaProperties = mediaProperties;
         this.transactionTemplate = transactionTemplate;
@@ -175,10 +178,17 @@ public class AdminMaintenanceService {
             dbByUid.put(movie.getUid(), movie);
         }
 
+        Set<String> failedUids = thumbnailFailureService.findAllFailedUids();
         Map<String, String> filesByUid = listDirectThumbnailFiles(thumbnailsDir);
         List<MissingThumbnailItem> missingAll = new ArrayList<>();
-        for (MovieInfo movie : movies) {
-            if (!filesByUid.containsKey(movie.getUid())) {
+        int matched = 0;
+        int excluded = 0;
+        for (MovieInfo movie : dbByUid.values()) {
+            if (filesByUid.containsKey(movie.getUid())) {
+                matched++;
+            } else if (failedUids.contains(movie.getUid())) {
+                excluded++;
+            } else {
                 missingAll.add(
                         new MissingThumbnailItem(movie.getId(), movie.getUid(), movie.getTitle()));
             }
@@ -193,12 +203,12 @@ public class AdminMaintenanceService {
         }
         orphanedAll.sort(Comparator.comparing(OrphanedThumbnailItem::fileName));
 
-        int matched = dbByUid.size() - missingAll.size();
         return new ThumbnailDiffResponse(
                 dbByUid.size(),
                 filesByUid.size(),
                 matched,
                 missingAll.size(),
+                excluded,
                 orphanedAll.size(),
                 missingAll.subList(0, Math.min(PREVIEW_LIMIT, missingAll.size())),
                 orphanedAll.subList(0, Math.min(PREVIEW_LIMIT, orphanedAll.size())));

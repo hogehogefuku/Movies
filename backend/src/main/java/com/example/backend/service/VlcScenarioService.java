@@ -86,6 +86,8 @@ public class VlcScenarioService {
         }
         String name = item.name().trim();
         String description = item.description() == null ? "" : item.description().trim();
+        List<String> normalizedTags = normalizeTags(item.tags());
+        boolean pinned = Boolean.TRUE.equals(item.pinned());
 
         String rawId = item.id() == null ? "" : item.id().trim();
         String id = rawId.isEmpty() || !usedIds.add(rawId) ? generateUniqueId(usedIds) : rawId;
@@ -114,7 +116,32 @@ public class VlcScenarioService {
                             slot.movieId(), slot.uid().trim(), slot.startTimeSeconds()));
         }
 
-        return new VlcScenarioItem(id, name, description, List.copyOf(normalizedSlots));
+        return new VlcScenarioItem(
+                id, name, description, normalizedTags, pinned, List.copyOf(normalizedSlots));
+    }
+
+    private List<String> normalizeTags(List<String> rawTags) {
+        if (rawTags == null || rawTags.isEmpty()) {
+            return List.of();
+        }
+        List<String> result = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (String raw : rawTags) {
+            if (raw == null) {
+                continue;
+            }
+            String trimmed = raw.trim();
+            if (trimmed.isEmpty() || trimmed.length() > 30) {
+                continue;
+            }
+            if (seen.add(trimmed)) {
+                result.add(trimmed);
+                if (result.size() >= 10) {
+                    break;
+                }
+            }
+        }
+        return List.copyOf(result);
     }
 
     private String generateUniqueId(Set<String> usedIds) {

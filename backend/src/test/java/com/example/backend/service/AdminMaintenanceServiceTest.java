@@ -35,6 +35,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.AfterEach;
@@ -61,6 +62,7 @@ class AdminMaintenanceServiceTest {
     @Mock private MovieStatsRepository movieStatsRepository;
     @Mock private PictureInfoRepository pictureInfoRepository;
     @Mock private PictureStatsRepository pictureStatsRepository;
+    @Mock private ThumbnailFailureService thumbnailFailureService;
     @Mock private TransactionTemplate transactionTemplate;
     @Mock private TransactionStatus transactionStatus;
 
@@ -256,15 +258,20 @@ class AdminMaintenanceServiceTest {
                 new MovieInfo("uid-match", "Matched", "/a.mp4", LocalDate.now(), 0, 0, 100);
         MovieInfo missing =
                 new MovieInfo("uid-missing", "Missing", "/b.mp4", LocalDate.now(), 0, 0, 100);
-        when(movieInfoRepository.findAll()).thenReturn(List.of(matched, missing));
+        MovieInfo excluded =
+                new MovieInfo("uid-failed", "Failed", "/c.wmv", LocalDate.now(), 0, 0, 100);
+        when(movieInfoRepository.findAll()).thenReturn(List.of(matched, missing, excluded));
+        when(thumbnailFailureService.findAllFailedUids()).thenReturn(Set.of("uid-failed"));
 
         AdminMaintenanceService service = createService(thumbsDir, List.of("//192.168.1.50/Vol2"));
 
         ThumbnailDiffResponse diff = service.getThumbnailDiff();
-        assertThat(diff.dbCount()).isEqualTo(2);
+        assertThat(diff.dbCount()).isEqualTo(3);
         assertThat(diff.fileCount()).isEqualTo(2);
         assertThat(diff.matchedCount()).isEqualTo(1);
         assertThat(diff.missingCount()).isEqualTo(1);
+        assertThat(diff.excludedCount()).isEqualTo(1);
+        assertThat(diff.missingItems()).extracting("uid").containsExactly("uid-missing");
         assertThat(diff.orphanedCount()).isEqualTo(1);
         assertThat(diff.orphanedItems().get(0).fileName()).isEqualTo("uid-orphan.jpg");
 
@@ -422,6 +429,7 @@ class AdminMaintenanceServiceTest {
                 movieStatsRepository,
                 pictureInfoRepository,
                 pictureStatsRepository,
+                thumbnailFailureService,
                 streamService,
                 props,
                 transactionTemplate,

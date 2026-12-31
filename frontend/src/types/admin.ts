@@ -70,6 +70,7 @@ export interface ThumbnailDiff {
   fileCount: number;
   matchedCount: number;
   missingCount: number;
+  excludedCount: number;
   orphanedCount: number;
   missingItems: MissingThumbnailItem[];
   orphanedItems: OrphanedThumbnailItem[];

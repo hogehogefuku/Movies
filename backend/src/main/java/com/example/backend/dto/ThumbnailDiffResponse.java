@@ -7,6 +7,7 @@ public record ThumbnailDiffResponse(
         int fileCount,
         int matchedCount,
         int missingCount,
+        int excludedCount,
         int orphanedCount,
         List<MissingThumbnailItem> missingItems,
         List<OrphanedThumbnailItem> orphanedItems) {

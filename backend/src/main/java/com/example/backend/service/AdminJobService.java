@@ -57,10 +57,10 @@ public class AdminJobService {
         trimHistory();
 
         JobContext context = new JobContext(state, clock);
+        context.log("ジョブを開始しました: " + title);
         executor.submit(
                 () -> {
                     try {
-                        context.log("ジョブを開始しました: " + title);
                         Map<String, Object> summary = task.run(context);
                         if (state.cancelRequested.get()) {
                             state.markCancelled(clock.instant(), summary);
