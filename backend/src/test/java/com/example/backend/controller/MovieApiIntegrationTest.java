@@ -635,7 +635,28 @@ class MovieApiIntegrationTest {
             mockMvc.perform(get("/api/v1/vlc-scenarios"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.length()").value(1))
-                    .andExpect(jsonPath("$[0].id").value("sc-1"));
+                    .andExpect(jsonPath("$[0].id").value("sc-1"))
+                    .andExpect(jsonPath("$[0].tags[0]").value("推し"))
+                    .andExpect(jsonPath("$[0].pinned").value(true));
+
+            // Update order, add second scenario, then delete first in PostgreSQL
+            mockMvc.perform(
+                            put("/api/v1/admin/vlc-scenarios")
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(
+                                            "{\"items\":[{\"id\":\"sc-2\",\"name\":\"2番目\","
+                                                    + "\"description\":\"\",\"tags\":[],"
+                                                    + "\"pinned\":false,"
+                                                    + "\"slots\":[{\"movieId\":2,\"uid\":\"uid-2\","
+                                                    + "\"startTimeSeconds\":0}]}]}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].id").value("sc-2"));
+
+            mockMvc.perform(get("/api/v1/vlc-scenarios"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].id").value("sc-2"));
 
             mockMvc.perform(get("/api/v1/admin/duplicates/latest"))
                     .andExpect(status().isOk())

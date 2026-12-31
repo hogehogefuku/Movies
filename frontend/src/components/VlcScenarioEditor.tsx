@@ -444,8 +444,8 @@ export function VlcScenarioEditor({
                 6 画面 VLC シナリオ登録（{scenarios.length} 件）
               </h3>
               <p className="text-xs text-slate-500">
-                好きな動画と開始時間（最大 6 枠）を名前付きシナリオとしてサーバ（
-                <code>data/vlc-scenarios.json</code>
+                好きな動画と開始時間（最大 6 枠）を名前付きシナリオとして PostgreSQL（
+                <code>vlc_scenario</code>
                 ）へ保存し、動画一覧ヘッダーから 1 クリックで 3×2 同時再生できます。
               </p>
             </div>

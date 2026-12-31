@@ -2,6 +2,14 @@ package com.example.backend.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.example.backend.dto.VlcScenarioItem;
 import com.example.backend.dto.VlcScenarioSlot;
@@ -9,25 +17,61 @@ import com.example.backend.exception.InvalidRangeException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 @ActiveProfiles("test")
+@ExtendWith(MockitoExtension.class)
 class VlcScenarioServiceTest {
+
+    private static final Clock FIXED_CLOCK =
+            Clock.fixed(Instant.parse("2026-12-31T12:00:00Z"), ZoneOffset.UTC);
 
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
+    @Mock private JdbcTemplate jdbcTemplate;
+    @Mock private TransactionTemplate transactionTemplate;
+    @Mock private TransactionStatus transactionStatus;
+
     @TempDir Path tempDir;
 
-    @Test
-    void returnsEmptyByDefaultThenPersistsAndReloadsScenariosWithTagsAndPinned() {
-        Path storage = tempDir.resolve("data").resolve("vlc-scenarios.json");
-        VlcScenarioService service = new VlcScenarioService(storage, jsonMapper);
+    @BeforeEach
+    void setUp() {
+        lenient()
+                .doAnswer(
+                        inv -> {
+                            @SuppressWarnings("unchecked")
+                            Consumer<TransactionStatus> action = inv.getArgument(0);
+                            action.accept(transactionStatus);
+                            return null;
+                        })
+                .when(transactionTemplate)
+                .executeWithoutResult(any());
+    }
 
-        assertThat(service.getScenarios()).isEmpty();
+    @Test
+    void normalizesTagsPinnedAndSavesToDatabaseAndDeletesRemovedIds() {
+        when(jdbcTemplate.query(eq("SELECT id FROM public.vlc_scenario"), any(RowMapper.class)))
+                .thenReturn(List.of("custom-id", "removed-id"));
+
+        VlcScenarioService service =
+                new VlcScenarioService(
+                        jdbcTemplate, transactionTemplate, jsonMapper, FIXED_CLOCK, (Path) null);
 
         List<VlcScenarioItem> saved =
                 service.saveScenarios(
@@ -60,15 +104,61 @@ class VlcScenarioServiceTest {
         assertThat(saved.get(1).description()).isEmpty();
         assertThat(saved.get(1).tags()).isEmpty();
         assertThat(saved.get(1).pinned()).isFalse();
-        assertThat(Files.isRegularFile(storage)).isTrue();
 
-        assertThat(service.getScenarios()).isEqualTo(saved);
+        verify(jdbcTemplate)
+                .update(eq("DELETE FROM public.vlc_scenario WHERE id = ?"), eq("removed-id"));
+
+        assertThat(service.saveScenarios(List.of())).isEmpty();
+        verify(jdbcTemplate).update("DELETE FROM public.vlc_scenario");
     }
 
     @Test
-    void rejectsInvalidInputsAndHandlesCorruptOrLegacyFileGracefully() throws Exception {
-        Path storage = tempDir.resolve("vlc-scenarios.json");
-        VlcScenarioService service = new VlcScenarioService(storage, jsonMapper);
+    void migratesLegacyJsonOnceAndRenamesFile() throws Exception {
+        Path legacy = tempDir.resolve("vlc-scenarios.json");
+        Files.writeString(
+                legacy,
+                "[{\"id\":\"ok\",\"name\":\"valid\",\"slots\":[{\"movieId\":1,\"uid\":\"u1\",\"startTimeSeconds\":10}]},"
+                    + "{\"id\":\"bad\",\"name\":\"\",\"slots\":[]}]",
+                StandardCharsets.UTF_8);
+
+        when(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM public.vlc_scenario", Integer.class))
+                .thenReturn(0);
+        when(jdbcTemplate.query(eq("SELECT id FROM public.vlc_scenario"), any(RowMapper.class)))
+                .thenReturn(List.of());
+
+        VlcScenarioService service =
+                new VlcScenarioService(
+                        jdbcTemplate, transactionTemplate, jsonMapper, FIXED_CLOCK, legacy);
+        service.initialize();
+
+        assertThat(Files.exists(legacy)).isFalse();
+        assertThat(Files.exists(tempDir.resolve("vlc-scenarios.json.migrated"))).isTrue();
+    }
+
+    @Test
+    void skipsLegacyMigrationWhenTableAlreadyPopulatedOrFileCorrupt() throws Exception {
+        Path legacy = tempDir.resolve("vlc-scenarios.json");
+        Files.writeString(legacy, "{corrupt-json", StandardCharsets.UTF_8);
+
+        when(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM public.vlc_scenario", Integer.class))
+                .thenReturn(0);
+        VlcScenarioService service =
+                new VlcScenarioService(
+                        jdbcTemplate, transactionTemplate, jsonMapper, FIXED_CLOCK, legacy);
+        service.migrateLegacyJsonIfNeeded();
+        verify(jdbcTemplate, never()).update(anyString(), any(Object[].class));
+
+        when(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM public.vlc_scenario", Integer.class))
+                .thenReturn(2);
+        service.migrateLegacyJsonIfNeeded();
+        assertThat(Files.exists(legacy)).isTrue();
+    }
+
+    @Test
+    void rejectsInvalidInputs() {
+        VlcScenarioService service =
+                new VlcScenarioService(
+                        jdbcTemplate, transactionTemplate, jsonMapper, FIXED_CLOCK, (Path) null);
 
         assertThatThrownBy(() -> service.saveScenarios(null))
                 .isInstanceOf(InvalidRangeException.class);
@@ -154,19 +244,12 @@ class VlcScenarioServiceTest {
                                                                         1L, "u", -5))))))
                 .isInstanceOf(InvalidRangeException.class);
 
-        Files.writeString(storage, "{corrupt-json", StandardCharsets.UTF_8);
-        assertThat(service.getScenarios()).isEmpty();
-
-        // Legacy JSON without tags/pinned fields loads cleanly with defaults
-        Files.writeString(
-                storage,
-                "[{\"id\":\"ok\",\"name\":\"valid\",\"slots\":[{\"movieId\":1,\"uid\":\"u1\",\"startTimeSeconds\":10}]},"
-                    + "{\"id\":\"bad\",\"name\":\"\",\"slots\":[]}]",
-                StandardCharsets.UTF_8);
-        List<VlcScenarioItem> sanitized = service.getScenarios();
-        assertThat(sanitized).hasSize(1);
-        assertThat(sanitized.get(0).id()).isEqualTo("ok");
-        assertThat(sanitized.get(0).tags()).isEmpty();
-        assertThat(sanitized.get(0).pinned()).isFalse();
+        doAnswer(
+                        inv -> {
+                            throw new RuntimeException("db error");
+                        })
+                .when(jdbcTemplate)
+                .execute(anyString());
+        service.initialize();
     }
 }

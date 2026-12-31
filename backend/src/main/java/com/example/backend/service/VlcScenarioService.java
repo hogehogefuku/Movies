@@ -3,23 +3,28 @@ package com.example.backend.service;
 import com.example.backend.dto.VlcScenarioItem;
 import com.example.backend.dto.VlcScenarioSlot;
 import com.example.backend.exception.InvalidRangeException;
+import jakarta.annotation.PostConstruct;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.locks.ReadWriteLock;
-import java.util.concurrent.locks.ReentrantReadWriteLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -29,33 +34,95 @@ public class VlcScenarioService {
     public static final int MAX_SLOTS = 6;
 
     private static final Logger LOG = LoggerFactory.getLogger(VlcScenarioService.class);
+    private static final String CREATE_TABLE_SQL =
+            """
+            CREATE TABLE IF NOT EXISTS public.vlc_scenario (
+                id          VARCHAR(64)  PRIMARY KEY,
+                name        VARCHAR(120) NOT NULL,
+                description VARCHAR(500) NOT NULL DEFAULT '',
+                tags_json   TEXT         NOT NULL DEFAULT '[]',
+                pinned      BOOLEAN      NOT NULL DEFAULT FALSE,
+                slots_json  TEXT         NOT NULL DEFAULT '[]',
+                sort_order  INTEGER      NOT NULL DEFAULT 0,
+                created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+                updated_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+            )
+            """;
+    private static final String SELECT_ALL_SQL =
+            """
+            SELECT id, name, description, tags_json, pinned, slots_json
+            FROM public.vlc_scenario
+            ORDER BY sort_order ASC, id ASC
+            """;
+    private static final String UPSERT_SQL =
+            """
+            INSERT INTO public.vlc_scenario (
+                id, name, description, tags_json, pinned, slots_json, sort_order,
+                created_at, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (id)
+            DO UPDATE SET
+                name        = EXCLUDED.name,
+                description = EXCLUDED.description,
+                tags_json   = EXCLUDED.tags_json,
+                pinned      = EXCLUDED.pinned,
+                slots_json  = EXCLUDED.slots_json,
+                sort_order  = EXCLUDED.sort_order,
+                updated_at  = EXCLUDED.updated_at
+            """;
 
-    private final Path storagePath;
+    private final JdbcTemplate jdbcTemplate;
+    private final TransactionTemplate transactionTemplate;
     private final JsonMapper jsonMapper;
-    private final ReadWriteLock lock = new ReentrantReadWriteLock();
+    private final Clock clock;
+    private final Path legacyJsonPath;
 
     @Autowired
     public VlcScenarioService(
-            @Value("${app.media.vlc-scenarios-path:data/vlc-scenarios.json}") String storagePathRaw,
-            JsonMapper jsonMapper) {
-        this(Path.of(storagePathRaw.trim()).toAbsolutePath().normalize(), jsonMapper);
+            JdbcTemplate jdbcTemplate,
+            TransactionTemplate transactionTemplate,
+            JsonMapper jsonMapper,
+            Clock clock,
+            @Value("${app.media.vlc-scenarios-path:data/vlc-scenarios.json}")
+                    String legacyPathRaw) {
+        this(
+                jdbcTemplate,
+                transactionTemplate,
+                jsonMapper,
+                clock,
+                legacyPathRaw == null || legacyPathRaw.isBlank()
+                        ? null
+                        : Path.of(legacyPathRaw.trim()).toAbsolutePath().normalize());
     }
 
-    VlcScenarioService(Path storagePath, JsonMapper jsonMapper) {
-        this.storagePath = storagePath.toAbsolutePath().normalize();
+    VlcScenarioService(
+            JdbcTemplate jdbcTemplate,
+            TransactionTemplate transactionTemplate,
+            JsonMapper jsonMapper,
+            Clock clock,
+            Path legacyJsonPath) {
+        this.jdbcTemplate = jdbcTemplate;
+        this.transactionTemplate = transactionTemplate;
         this.jsonMapper = jsonMapper;
+        this.clock = clock;
+        this.legacyJsonPath =
+                legacyJsonPath == null ? null : legacyJsonPath.toAbsolutePath().normalize();
+    }
+
+    @PostConstruct
+    public void initialize() {
+        try {
+            jdbcTemplate.execute(CREATE_TABLE_SQL);
+            migrateLegacyJsonIfNeeded();
+        } catch (Exception ex) {
+            LOG.warn("Failed to initialize public.vlc_scenario table: {}", ex.getMessage());
+        }
     }
 
     public List<VlcScenarioItem> getScenarios() {
-        lock.readLock().lock();
-        try {
-            if (Files.isRegularFile(storagePath)) {
-                return readFromPath(storagePath);
-            }
-        } finally {
-            lock.readLock().unlock();
-        }
-        return List.of();
+        List<VlcScenarioItem> rows = jdbcTemplate.query(SELECT_ALL_SQL, this::mapRow);
+        return List.copyOf(rows);
     }
 
     public List<VlcScenarioItem> saveScenarios(List<VlcScenarioItem> items) {
@@ -68,15 +135,111 @@ public class VlcScenarioService {
             normalized.add(validateAndNormalizeItem(item, usedIds));
         }
 
-        lock.writeLock().lock();
+        persistAll(normalized);
+        return List.copyOf(normalized);
+    }
+
+    void migrateLegacyJsonIfNeeded() {
+        if (legacyJsonPath == null || !Files.isRegularFile(legacyJsonPath)) {
+            return;
+        }
+        Integer count =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM public.vlc_scenario", Integer.class);
+        if (count != null && count > 0) {
+            return;
+        }
+        List<VlcScenarioItem> legacyItems = readFromLegacyPath(legacyJsonPath);
+        if (legacyItems.isEmpty()) {
+            return;
+        }
+        persistAll(legacyItems);
+        LOG.info(
+                "Migrated {} VLC scenario(s) from {} to PostgreSQL public.vlc_scenario.",
+                legacyItems.size(),
+                legacyJsonPath);
+        Path backupPath = legacyJsonPath.resolveSibling(legacyJsonPath.getFileName() + ".migrated");
         try {
-            writeAtomically(normalized);
-            return List.copyOf(normalized);
+            Files.move(legacyJsonPath, backupPath, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException ex) {
-            LOG.error("Failed to save VLC scenarios to {}: {}", storagePath, ex.getMessage());
-            throw new IllegalStateException("シナリオ設定ファイルの保存に失敗しました: " + ex.getMessage(), ex);
-        } finally {
-            lock.writeLock().unlock();
+            LOG.warn("Could not rename migrated JSON {}: {}", legacyJsonPath, ex.getMessage());
+        }
+    }
+
+    private void persistAll(List<VlcScenarioItem> normalized) {
+        Timestamp now = Timestamp.from(clock.instant());
+        transactionTemplate.executeWithoutResult(
+                status -> {
+                    if (normalized.isEmpty()) {
+                        jdbcTemplate.update("DELETE FROM public.vlc_scenario");
+                        return;
+                    }
+                    Set<String> keptIds = new HashSet<>(normalized.size());
+                    for (int i = 0; i < normalized.size(); i++) {
+                        VlcScenarioItem item = normalized.get(i);
+                        keptIds.add(item.id());
+                        String tagsJson = jsonMapper.writeValueAsString(item.tags());
+                        String slotsJson = jsonMapper.writeValueAsString(item.slots());
+                        jdbcTemplate.update(
+                                UPSERT_SQL,
+                                item.id(),
+                                item.name(),
+                                item.description(),
+                                tagsJson,
+                                Boolean.TRUE.equals(item.pinned()),
+                                slotsJson,
+                                i,
+                                now,
+                                now);
+                    }
+                    List<String> existingIds =
+                            jdbcTemplate.query(
+                                    "SELECT id FROM public.vlc_scenario",
+                                    (rs, rowNum) -> rs.getString(1));
+                    for (String existingId : existingIds) {
+                        if (!keptIds.contains(existingId)) {
+                            jdbcTemplate.update(
+                                    "DELETE FROM public.vlc_scenario WHERE id = ?", existingId);
+                        }
+                    }
+                });
+    }
+
+    private VlcScenarioItem mapRow(ResultSet rs, int rowNum) throws SQLException {
+        String id = rs.getString("id");
+        String name = rs.getString("name");
+        String description = rs.getString("description");
+        List<String> tags = normalizeTags(parseTagsJson(rs.getString("tags_json")));
+        boolean pinned = rs.getBoolean("pinned");
+        List<VlcScenarioSlot> slots = parseSlotsJson(rs.getString("slots_json"));
+        return new VlcScenarioItem(
+                id, name, description == null ? "" : description, tags, pinned, slots);
+    }
+
+    private List<String> parseTagsJson(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<String> parsed = jsonMapper.readValue(json, new TypeReference<List<String>>() {});
+            return parsed == null ? List.of() : parsed;
+        } catch (Exception ex) {
+            LOG.warn("Failed to parse scenario tags_json: {}", ex.getMessage());
+            return List.of();
+        }
+    }
+
+    private List<VlcScenarioSlot> parseSlotsJson(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<VlcScenarioSlot> parsed =
+                    jsonMapper.readValue(json, new TypeReference<List<VlcScenarioSlot>>() {});
+            return parsed == null ? List.of() : List.copyOf(parsed);
+        } catch (Exception ex) {
+            LOG.warn("Failed to parse scenario slots_json: {}", ex.getMessage());
+            return List.of();
         }
     }
 
@@ -152,14 +315,14 @@ public class VlcScenarioService {
         return candidate;
     }
 
-    private List<VlcScenarioItem> readFromPath(Path path) {
+    private List<VlcScenarioItem> readFromLegacyPath(Path path) {
         try {
             String json = Files.readString(path, StandardCharsets.UTF_8);
             List<VlcScenarioItem> parsed =
                     jsonMapper.readValue(json, new TypeReference<List<VlcScenarioItem>>() {});
             return sanitize(parsed);
         } catch (Exception ex) {
-            LOG.warn("Failed to read VLC scenarios from {}: {}", path, ex.getMessage());
+            LOG.warn("Failed to read legacy VLC scenarios from {}: {}", path, ex.getMessage());
             return List.of();
         }
     }
@@ -174,28 +337,9 @@ public class VlcScenarioService {
             try {
                 result.add(validateAndNormalizeItem(item, usedIds));
             } catch (InvalidRangeException ignored) {
-                // Skip malformed entry when reading persisted file
+                // Skip malformed entry when migrating legacy JSON
             }
         }
         return List.copyOf(result);
-    }
-
-    private void writeAtomically(List<VlcScenarioItem> items) throws IOException {
-        Path parent = storagePath.getParent();
-        if (parent != null) {
-            Files.createDirectories(parent);
-        }
-        String json = jsonMapper.writerWithDefaultPrettyPrinter().writeValueAsString(items);
-        Path tmp = storagePath.resolveSibling(storagePath.getFileName() + ".tmp");
-        Files.writeString(tmp, json + System.lineSeparator(), StandardCharsets.UTF_8);
-        try {
-            Files.move(
-                    tmp,
-                    storagePath,
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException atomicUnsupported) {
-            Files.move(tmp, storagePath, StandardCopyOption.REPLACE_EXISTING);
-        }
     }
 }
