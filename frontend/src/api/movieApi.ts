@@ -9,6 +9,7 @@ import type {
   ProblemDetail,
   ValidationErrorDetail,
 } from '../types/movie';
+import type { MoviePlayHistoryItem, PlayHistorySource } from '../types/playHistory';
 import { buildMovieSearchQuery } from '../utils/format';
 
 export class ApiError extends Error {
@@ -127,6 +128,38 @@ export const movieApi = {
     return requestJson<Movie>(
       `/api/v1/movies/${encodeURIComponent(uid)}/access`,
       { method: 'POST' },
+      baseUrl,
+    );
+  },
+
+  getPlayHistory(baseUrl?: string): Promise<MoviePlayHistoryItem[]> {
+    return requestJson<MoviePlayHistoryItem[]>('/api/v1/play-history', { method: 'GET' }, baseUrl);
+  },
+
+  recordPlayHistory(
+    uids: string[],
+    source: PlayHistorySource,
+    baseUrl?: string,
+  ): Promise<void> {
+    return requestJson<void>(
+      '/api/v1/play-history',
+      { method: 'POST', body: JSON.stringify({ uids, source }) },
+      baseUrl,
+    );
+  },
+
+  deletePlayHistoryItem(historyId: number, baseUrl?: string): Promise<void> {
+    return requestJson<void>(
+      `/api/v1/play-history/${historyId}`,
+      { method: 'DELETE' },
+      baseUrl,
+    );
+  },
+
+  clearPlayHistory(baseUrl?: string): Promise<{ deletedCount: number }> {
+    return requestJson<{ deletedCount: number }>(
+      '/api/v1/play-history',
+      { method: 'DELETE' },
       baseUrl,
     );
   },

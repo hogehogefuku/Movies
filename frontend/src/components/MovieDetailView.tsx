@@ -22,6 +22,7 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { movieApi } from '../api/movieApi';
 import type { Movie, MovieStatsRequest, MovieStreamInfo } from '../types/movie';
+import type { PlayHistorySource } from '../types/playHistory';
 import type { UiAnimationLevel } from '../types/theme';
 import { copyTextToClipboard } from '../utils/clipboard';
 import {
@@ -55,6 +56,7 @@ interface MovieDetailViewProps {
   onSaveStatsInline: (uid: string, payload: MovieStatsRequest) => Promise<void>;
   onPlayVlc: (movie: Movie, shouldIncrement: boolean) => Promise<void>;
   onRecordStreamAccess: (movie: Movie) => Promise<void>;
+  onRecordPlayHistory: (uids: string[], source: PlayHistorySource) => void;
   onEditMovie: (movie: Movie) => void;
 }
 
@@ -81,6 +83,7 @@ export function MovieDetailView({
   onSaveStatsInline,
   onPlayVlc,
   onRecordStreamAccess,
+  onRecordPlayHistory,
   onEditMovie,
 }: MovieDetailViewProps) {
   const [keywords, setKeywords] = useState<string>(movie.keywords ?? '');
@@ -152,6 +155,7 @@ export function MovieDetailView({
     }
     const entries = buildVlcSameMovieGridEntries(movie.path, movie.duration);
     window.location.href = buildVlcGridLaunchUrl(entries);
+    onRecordPlayHistory([movie.uid], 'vlc6');
     if (consumeOnceInView()) {
       void onRecordStreamAccess(movie);
     }
@@ -200,6 +204,7 @@ export function MovieDetailView({
         setStreamMode('unsupported');
         return;
       }
+      onRecordPlayHistory([movie.uid], 'stream');
       if (consumeOnceInView()) {
         void onRecordStreamAccess(movie);
       }
@@ -210,11 +215,13 @@ export function MovieDetailView({
       // Fallback by extension if stream-info check fails
       if (isBrowserStreamablePath(movie.path)) {
         setStreamMode('direct');
+        onRecordPlayHistory([movie.uid], 'stream');
         if (consumeOnceInView()) {
           void onRecordStreamAccess(movie);
         }
       } else if (isTranscodeStreamablePath(movie.path)) {
         startHlsAt('hls-full', 0);
+        onRecordPlayHistory([movie.uid], 'stream');
         if (consumeOnceInView()) {
           void onRecordStreamAccess(movie);
         }

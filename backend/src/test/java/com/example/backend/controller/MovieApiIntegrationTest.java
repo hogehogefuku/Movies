@@ -658,6 +658,59 @@ class MovieApiIntegrationTest {
                     .andExpect(jsonPath("$.length()").value(1))
                     .andExpect(jsonPath("$[0].id").value("sc-2"));
 
+            // Play history end-to-end against PostgreSQL (record, repeat chronological, delete,
+            // clear)
+            mockMvc.perform(
+                            post("/api/v1/movies")
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(
+                                            "{\"uid\":\"hist-uid-1\",\"title\":\"History Movie\","
+                                                    + "\"path\":\"/v/hist.mp4\",\"duration\":600}"))
+                    .andExpect(status().isCreated());
+
+            mockMvc.perform(
+                            post("/api/v1/play-history")
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("{\"uids\":[\"hist-uid-1\"],\"source\":\"vlc\"}"))
+                    .andExpect(status().isNoContent());
+
+            mockMvc.perform(
+                            post("/api/v1/play-history")
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("{\"uids\":[\"hist-uid-1\"],\"source\":\"stream\"}"))
+                    .andExpect(status().isNoContent());
+
+            MvcResult histListRes =
+                    mockMvc.perform(get("/api/v1/play-history"))
+                            .andExpect(status().isOk())
+                            .andExpect(jsonPath("$.length()").value(2))
+                            .andExpect(jsonPath("$[0].uid").value("hist-uid-1"))
+                            .andExpect(jsonPath("$[0].source").value("stream"))
+                            .andExpect(jsonPath("$[1].source").value("vlc"))
+                            .andReturn();
+
+            long latestHistId =
+                    jsonMapper
+                            .readTree(histListRes.getResponse().getContentAsString())
+                            .get(0)
+                            .get("historyId")
+                            .asLong();
+
+            mockMvc.perform(delete("/api/v1/play-history/{id}", latestHistId))
+                    .andExpect(status().isNoContent());
+
+            mockMvc.perform(get("/api/v1/play-history"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(1));
+
+            mockMvc.perform(delete("/api/v1/play-history"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.deletedCount").value(1));
+
+            mockMvc.perform(get("/api/v1/play-history"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(0));
+
             mockMvc.perform(get("/api/v1/admin/duplicates/latest"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.groups").isArray());

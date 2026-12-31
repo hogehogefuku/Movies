@@ -5,6 +5,7 @@ import {
   Clapperboard,
   Database,
   Film,
+  History,
   Image as ImageIcon,
   LayoutGrid,
   Loader2,
@@ -31,6 +32,7 @@ import { MovieStatsModal } from './components/MovieStatsModal';
 import { MovieTable } from './components/MovieTable';
 import { Pagination } from './components/Pagination';
 import { PictureCatalogView } from './components/PictureCatalogView';
+import { PlayHistoryView } from './components/PlayHistoryView';
 import { SearchFilterBar } from './components/SearchFilterBar';
 import {
   MAX_VLC_GRID_SLOTS,
@@ -61,6 +63,7 @@ import {
   type UiAppearanceSettings,
   type UiThemeId,
 } from './types/theme';
+import type { MoviePlayHistoryItem, PlayHistorySource } from './types/playHistory';
 import type { VlcScenario, VlcScenarioSlot, VlcScenarioSortMode } from './types/vlcScenario';
 import {
   DAILY_PICKUP_COUNT,
@@ -145,6 +148,10 @@ export default function App() {
   const isAppleMobile = useMemo(() => isAppleMobileDevice(), []);
   const showVlc = useMemo(() => canUseVlcPlayback(), []);
   const [pickupActive, setPickupActive] = useState(false);
+  const [historyActive, setHistoryActive] = useState(false);
+  const [playHistory, setPlayHistory] = useState<MoviePlayHistoryItem[]>([]);
+  const [playHistoryLoading, setPlayHistoryLoading] = useState(false);
+  const [playHistoryError, setPlayHistoryError] = useState<string | null>(null);
   const [pickupDateKey, setPickupDateKey] = useState(() => formatLocalDateKey());
   const [pickupReroll, setPickupReroll] = useState(0);
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
@@ -604,6 +611,84 @@ export default function App() {
     [showToast],
   );
 
+  const loadPlayHistory = useCallback(async () => {
+    setPlayHistoryLoading(true);
+    setPlayHistoryError(null);
+    try {
+      const items = await movieApi.getPlayHistory();
+      setPlayHistory(items);
+    } catch (err) {
+      setPlayHistoryError(
+        err instanceof ApiError ? err.message : '再生履歴の取得に失敗しました。',
+      );
+    } finally {
+      setPlayHistoryLoading(false);
+    }
+  }, []);
+
+  const recordPlayHistory = useCallback(
+    (uids: string[], source: PlayHistorySource) => {
+      const unique = Array.from(new Set(uids.filter((u) => u.trim().length > 0)));
+      if (unique.length === 0) {
+        return;
+      }
+      void movieApi
+        .recordPlayHistory(unique, source)
+        .then(() => {
+          if (historyActive) {
+            void loadPlayHistory();
+          }
+        })
+        .catch(() => {
+          // History recording is best-effort and never blocks playback
+        });
+    },
+    [historyActive, loadPlayHistory],
+  );
+
+  const handleDeletePlayHistoryEntry = useCallback(
+    async (historyId: number) => {
+      try {
+        await movieApi.deletePlayHistoryItem(historyId);
+        setPlayHistory((prev) => prev.filter((item) => item.historyId !== historyId));
+      } catch (err) {
+        showToast(
+          'error',
+          err instanceof ApiError ? err.message : '履歴の削除に失敗しました。',
+        );
+      }
+    },
+    [showToast],
+  );
+
+  const handleClearPlayHistory = useCallback(async () => {
+    try {
+      await movieApi.clearPlayHistory();
+      setPlayHistory([]);
+      showToast('success', '再生履歴をすべて削除しました。');
+    } catch (err) {
+      showToast(
+        'error',
+        err instanceof ApiError ? err.message : '履歴の全削除に失敗しました。',
+      );
+    }
+  }, [showToast]);
+
+  const handleTogglePlayHistory = useCallback(() => {
+    setPickupActive(false);
+    setActiveScenarioId(null);
+    setRandomGridIds(null);
+    setSelectedMovieId(null);
+    setPage(0);
+    setHistoryActive((prev) => {
+      const next = !prev;
+      if (next) {
+        void loadPlayHistory();
+      }
+      return next;
+    });
+  }, [loadPlayHistory]);
+
   const handleLaunchVlcGridTray = useCallback(() => {
     const entries: VlcGridEntry[] = [];
     const launchedMovies: Movie[] = [];
@@ -631,6 +716,15 @@ export default function App() {
       return;
     }
     window.location.href = buildVlcGridLaunchUrl(entries);
+    const historySource: PlayHistorySource = vlcTrayIsRandom
+      ? 'random'
+      : activeScenarioId
+        ? 'scenario'
+        : 'grid';
+    recordPlayHistory(
+      launchedMovies.map((m) => m.uid),
+      historySource,
+    );
     if (vlcTrayIsRandom) {
       showToast(
         'success',
@@ -643,7 +737,15 @@ export default function App() {
       );
       incrementUniqueMoviesAccess(launchedMovies);
     }
-  }, [incrementUniqueMoviesAccess, resolvedVlcTraySlots, showToast, vlcGridSkipIntro, vlcTrayIsRandom]);
+  }, [
+    activeScenarioId,
+    incrementUniqueMoviesAccess,
+    recordPlayHistory,
+    resolvedVlcTraySlots,
+    showToast,
+    vlcGridSkipIntro,
+    vlcTrayIsRandom,
+  ]);
 
   const handleSelectScenarioInView = useCallback(
     (scenario: VlcScenario) => {
@@ -671,6 +773,7 @@ export default function App() {
       }
 
       setPickupActive(false);
+      setHistoryActive(false);
       setRandomGridIds(null);
       setActiveScenarioId(scenario.id);
       setSelectedMovieId(null);
@@ -717,13 +820,17 @@ export default function App() {
 
       window.location.href = buildVlcGridLaunchUrl(entries);
       setScenarioLastUsedMap((prev) => recordScenarioUsed(prev, scenario.id));
+      recordPlayHistory(
+        resolvedMovies.map((m) => m.uid),
+        'scenario',
+      );
       showToast(
         'success',
         `シナリオ「${scenario.name}」を起動しました（${entries.length} 枠 / 重複除き +1）`,
       );
       incrementUniqueMoviesAccess(resolvedMovies);
     },
-    [allMovies, incrementUniqueMoviesAccess, showToast],
+    [allMovies, incrementUniqueMoviesAccess, recordPlayHistory, showToast],
   );
 
   const handleSaveTrayAsScenario = useCallback(
@@ -818,6 +925,7 @@ export default function App() {
     }
     setFilters(INITIAL_FILTER_STATE);
     setPickupActive(false);
+    setHistoryActive(false);
     setActiveScenarioId(null);
     setSelectedMovieId(null);
     setPage(0);
@@ -839,6 +947,7 @@ export default function App() {
   const handleToggleDailyPickup = () => {
     const todayKey = formatLocalDateKey();
     setPickupDateKey(todayKey);
+    setHistoryActive(false);
     setActiveScenarioId(null);
     setRandomGridIds(null);
     setSelectedMovieId(null);
@@ -895,6 +1004,7 @@ export default function App() {
     // Launch local kidou.bat via registered custom URL protocol (e.g. vlc:<encodedPath>)
     const launchUrl = buildVlcLaunchUrl(movie.path);
     window.location.href = launchUrl;
+    recordPlayHistory([movie.uid], 'vlc');
 
     if (!shouldIncrement) {
       return;
@@ -1004,6 +1114,7 @@ export default function App() {
                 navigateSection('videos');
                 setSelectedMovieId(null);
                 setPickupActive(false);
+                setHistoryActive(false);
                 setActiveScenarioId(null);
                 setRandomGridIds(null);
               }}
@@ -1021,13 +1132,15 @@ export default function App() {
                     <>
                       <Database className="h-3 w-3 text-emerald-600" />
                       {initialized
-                        ? activeScenario
-                          ? `シナリオ「${activeScenario.name}」 ${totalElements.toLocaleString()} 件表示`
-                          : isRandomGridView
-                            ? `ランダム 6 画面 ${totalElements.toLocaleString()} 件表示`
-                            : pickupActive
-                              ? `今日のピックアップ ${totalElements.toLocaleString()} 件表示（全 ${allMovies.length.toLocaleString()} 件中）`
-                              : `動画 ${allMovies.length.toLocaleString()} 件中 ${totalElements.toLocaleString()} 件表示`
+                        ? historyActive
+                          ? `再生履歴 ${playHistory.length} 件表示`
+                          : activeScenario
+                            ? `シナリオ「${activeScenario.name}」 ${totalElements.toLocaleString()} 件表示`
+                            : isRandomGridView
+                              ? `ランダム 6 画面 ${totalElements.toLocaleString()} 件表示`
+                              : pickupActive
+                                ? `今日のピックアップ ${totalElements.toLocaleString()} 件表示（全 ${allMovies.length.toLocaleString()} 件中）`
+                                : `動画 ${allMovies.length.toLocaleString()} 件中 ${totalElements.toLocaleString()} 件表示`
                         : '全件データを読み込み中...'}
                     </>
                   ) : section === 'images' ? (
@@ -1049,6 +1162,7 @@ export default function App() {
                   navigateSection('videos');
                   setSelectedMovieId(null);
                   setPickupActive(false);
+                  setHistoryActive(false);
                   setActiveScenarioId(null);
                   setRandomGridIds(null);
                 }}
@@ -1396,15 +1510,31 @@ export default function App() {
                   DB再読込
                 </button>
 
+                <button
+                  type="button"
+                  disabled={!initialized}
+                  onClick={handleTogglePlayHistory}
+                  title="直近 100 件の再生履歴を表示します（全端末共通）"
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition disabled:opacity-50 ${
+                    historyActive
+                      ? 'border-indigo-600 bg-indigo-600 font-semibold text-white shadow-xs hover:bg-indigo-700'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                >
+                  <History className="h-3.5 w-3.5" />
+                  履歴
+                </button>
+
                 <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
                   <button
                     type="button"
                     onClick={() => {
                       setViewMode('table');
+                      setHistoryActive(false);
                       setSelectedMovieId(null);
                     }}
                     className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
-                      viewMode === 'table' && selectedMovie === null
+                      viewMode === 'table' && selectedMovie === null && !historyActive
                         ? 'bg-white text-indigo-700 shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
@@ -1416,10 +1546,11 @@ export default function App() {
                     type="button"
                     onClick={() => {
                       setViewMode('card');
+                      setHistoryActive(false);
                       setSelectedMovieId(null);
                     }}
                     className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
-                      viewMode === 'card' && selectedMovie === null
+                      viewMode === 'card' && selectedMovie === null && !historyActive
                         ? 'bg-white text-indigo-700 shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
@@ -1516,11 +1647,28 @@ export default function App() {
             onSaveStatsInline={handleSaveStatsInline}
             onPlayVlc={handlePlayVideo}
             onRecordStreamAccess={handleRecordStreamAccess}
+            onRecordPlayHistory={recordPlayHistory}
             onEditMovie={(movie) => {
               setModalError(null);
               setModalFieldErrors([]);
               setEditTarget(movie);
             }}
+          />
+        ) : historyActive ? (
+          <PlayHistoryView
+            items={playHistory}
+            loading={playHistoryLoading}
+            error={playHistoryError}
+            allMoviesById={movieLookup.byId}
+            busyUid={busyUid}
+            vlcGridMovieIds={vlcGridIds}
+            onRefresh={() => void loadPlayHistory()}
+            onSelectMovie={(movieId) => setSelectedMovieId(movieId)}
+            onPlayVlc={(movie) => void handlePlayVideo(movie, true)}
+            onToggleVlcGridMovie={handleToggleVlcGridMovie}
+            onDeleteEntry={(historyId) => void handleDeletePlayHistoryEntry(historyId)}
+            onClearAll={() => void handleClearPlayHistory()}
+            onClose={() => setHistoryActive(false)}
           />
         ) : (
           <>
