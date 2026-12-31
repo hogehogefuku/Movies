@@ -24,6 +24,7 @@ import type {
   DuplicateScanRequest,
   DuplicateScanResult,
 } from '../types/admin';
+import { copyTextToClipboard } from '../utils/clipboard';
 import { buildThumbnailUrl, buildVlcLaunchUrl, canUseVlcPlayback, formatDuration } from '../utils/format';
 
 interface DuplicateMovieCheckerProps {
@@ -87,31 +88,6 @@ function extractVolumeLabel(fullPath: string | null): string | null {
     return 'Vol2';
   }
   return null;
-}
-
-async function copyTextSafe(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // fallback below
-  }
-  try {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.style.position = 'fixed';
-    textarea.style.opacity = '0';
-    document.body.appendChild(textarea);
-    textarea.focus();
-    textarea.select();
-    const ok = document.execCommand('copy');
-    document.body.removeChild(textarea);
-    return ok;
-  } catch {
-    return false;
-  }
 }
 
 export function DuplicateMovieChecker({
@@ -181,7 +157,7 @@ export function DuplicateMovieChecker({
   };
 
   const handleCopy = async (key: string, text: string, label: string) => {
-    const ok = await copyTextSafe(text);
+    const ok = await copyTextToClipboard(text);
     if (ok) {
       setCopiedKey(key);
       onNotify('success', `${label}をコピーしました。`);

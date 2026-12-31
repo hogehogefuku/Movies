@@ -23,6 +23,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { movieApi } from '../api/movieApi';
 import type { Movie, MovieStatsRequest, MovieStreamInfo } from '../types/movie';
 import type { UiAnimationLevel } from '../types/theme';
+import { copyTextToClipboard } from '../utils/clipboard';
 import {
   buildMovieHlsUrl,
   buildMovieStreamUrl,
@@ -269,12 +270,10 @@ export function MovieDetailView({
     if (!movie.path) {
       return;
     }
-    try {
-      await navigator.clipboard.writeText(movie.path);
+    const ok = await copyTextToClipboard(movie.path);
+    if (ok) {
       setCopiedPath(true);
       window.setTimeout(() => setCopiedPath(false), 1800);
-    } catch {
-      // Clipboard API unavailable
     }
   };
 
